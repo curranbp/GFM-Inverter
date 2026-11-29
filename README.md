@@ -2,12 +2,13 @@
 
 A single-page browser tool for assessing how well different battery sizes and inverter control technologies hold a customer's voltage during external grid faults. There is no build step and no server.
 
-The current release is **`GFM-Inverter_RevB.html`**. `index.html` redirects to it, so the GitHub Pages root link always opens the current revision. Earlier revisions stay in the repository.
+The current release is **`GFM-Inverter_RevC.html`**. `index.html` redirects to it, so the GitHub Pages root link always opens the current revision. Earlier revisions stay in the repository.
 
 | Revision | Changes |
 |---|---|
 | A | First release |
 | B | EMT (electromagnetic transient) solver alongside the RMS solver: three-phase instantaneous network with transformer saturation, current-zero interruption and an average-value inverter with inner current and voltage loops; waveform charts for customer voltage, BESS current and utility current |
+| C | Typical transformer impedance and X/R for each case rating (IEEE C57.12.34 / C57.12.10 impedance, IEEE C37.010 X/R), with an option to enter nameplate values; Notes tab explaining the grid-forming technologies and every setting; no-BESS baseline run in both solvers for every scenario |
 
 ## System modelled
 
@@ -26,6 +27,10 @@ The current release is **`GFM-Inverter_RevB.html`**. `index.html` redirects to i
 
 Grid-forming inverters limit their highest phase current either by saturating the current reference or by adding an adaptive virtual impedance. In the negative sequence they either hold balanced voltage (and absorb negative-sequence current) or suppress it.
 
+## Notes tab
+
+The Notes tab explains grid-forming versus grid-following control, how droop, VSM, dVOC and the grid-following baseline work, their pros and cons, and every configurable setting, with references.
+
 ## Study workflow
 
 1. Define up to 8 battery cases, each with its own technology, MVA rating, MWh, initial state of charge, current limit and limiting options.
@@ -35,7 +40,8 @@ Grid-forming inverters limit their highest phase current either by saturating th
    - customer voltage (worst phase), and the phase and sequence voltages for a selected case;
    - BESS frequency, current, P and Q;
    - utility current and state of charge.
-5. A results table checks each case against the ITIC (CBEMA) curve, the SEMI F47 curve or a fixed voltage band, and reports whether it holds the customer voltage.
+5. With the no-BESS baseline on (default), the same scenario also runs with the battery, its transformer and its controls disconnected, shown in grey on the voltage and utility-current charts and as a row in the results table.
+6. A results table checks each case against the ITIC (CBEMA) curve, the SEMI F47 curve or a fixed voltage band, and reports whether it holds the customer voltage.
 
 The charts support box zoom, event labels, per-series toggles, axis divisions and min/max labels.
 
