@@ -1,1 +1,73 @@
-# GFM-Inverter
+# GFM-Inverter — BESS Grid-Forming Fault Ride-Through
+
+A single-page browser tool for assessing how well different battery sizes and inverter control technologies hold a customer's voltage during external grid faults. There is no build step and no server.
+
+The current release is **`GFM-Inverter_RevB.html`**. `index.html` redirects to it, so the GitHub Pages root link always opens the current revision. Earlier revisions stay in the repository.
+
+| Revision | Changes |
+|---|---|
+| A | First release |
+| B | EMT (electromagnetic transient) solver alongside the RMS solver: three-phase instantaneous network with transformer saturation, current-zero interruption and an average-value inverter with inner current and voltage loops; waveform charts for customer voltage, BESS current and utility current |
+
+## System modelled
+
+- **Utility source** – a Thevenin source defined by nominal voltage, available three-phase fault current, X/R ratio and zero-sequence ratios (X0/X1, R0/X0). The tool also shows the derived short-circuit MVA and single line-to-ground fault current.
+- **Grid fault** – three-phase, single line-to-ground, line-to-line or double line-to-ground, with fault resistance, placed anywhere along the utility impedance (as a percentage of that impedance, measured from the customer bus), with a set duration.
+- **Utility breaker** – opens to island the customer and can reclose.
+- **BESS** – connected through a YNd or Dyn transformer and an output (virtual) impedance, with a pre-fault P/Q dispatch.
+- **Customer load** – ZIP in the positive sequence with frequency sensitivity, constant impedance in the negative sequence, and no zero-sequence path.
+
+## Inverter technologies
+
+- **Grid-forming droop** – P–f and Q–V droop with a power-measurement filter.
+- **Virtual synchronous machine (VSM)** – inertia, damping and droop.
+- **Dispatchable virtual oscillator (dVOC)** – synchronisation gain η, voltage gain α and rotation κ.
+- **Grid-following baseline** – a PLL, a current-control lag, reactive-current fault ride-through K × (1 − V) with reactive priority, and IEEE 1547-style frequency and undervoltage trips.
+
+Grid-forming inverters limit their highest phase current either by saturating the current reference or by adding an adaptive virtual impedance. In the negative sequence they either hold balanced voltage (and absorb negative-sequence current) or suppress it.
+
+## Study workflow
+
+1. Define up to 8 battery cases, each with its own technology, MVA rating, MWh, initial state of charge, current limit and limiting options.
+2. Choose or build a scenario on the Events tab: ride-through faults, islanding, reclosing, or customer load steps.
+3. Every case runs against the same grid, load and events, in a background worker.
+4. The Outputs tab overlays the cases:
+   - customer voltage (worst phase), and the phase and sequence voltages for a selected case;
+   - BESS frequency, current, P and Q;
+   - utility current and state of charge.
+5. A results table checks each case against the ITIC (CBEMA) curve, the SEMI F47 curve or a fixed voltage band, and reports whether it holds the customer voltage.
+
+The charts support box zoom, event labels, per-series toggles, axis divisions and min/max labels.
+
+## Project files and reports
+
+- **Project info** – project name, client number, task number, document number and revision. Default file names are `<client>-<task>-calc-<document> Rev<revision> <project name> BESS fault ride-through study`.
+- **Project files** – save as JSON or CSV, and open either format again. A project file holds every grid, case, control, load and event setting.
+- **Reports** – export results to PDF (generated in the browser with jsPDF) or to CSV with all cases.
+
+## Solvers
+
+Choose the solver on the Outputs tab. Both run the same cases, events and ride-through check.
+
+- **RMS phasor** – quasi-static sequence-network model, fast (a second or so for 5 cases).
+- **EMT** – three-phase instantaneous model at a 10–50 µs step (a few seconds for 5 cases, run in parallel workers). It adds:
+  - DC offset and the first-cycle response at fault inception (the inception angle follows the event time);
+  - coupled source impedances, YNd/Dyn transformer units with magnetising saturation, a breaker that interrupts at current zero and fault arcs that clear at current zero;
+  - an average-value inverter: voltage source behind an LC filter, proportional-resonant current loop (both sequences), capacitor-voltage loop tracking the internal voltage behind a virtual impedance, and the same droop, VSM, dVOC or PLL outer controls;
+  - current limiting through a fast adaptive virtual impedance with an instantaneous clamp, so limiting has real dynamics and the first cycles can exceed the limit;
+  - a DSOGI or raw-voltage SRF PLL for the grid-following baseline.
+
+  EMT voltages and currents in the summary charts and the ride-through check are one-cycle sliding RMS values; three extra charts show the instantaneous waveforms. The results table adds the highest instantaneous BESS current. EMT CSV exports are thinned to at most 20,000 rows.
+
+## Limitations
+
+The RMS solver is a quasi-static phasor model using sequence networks:
+
+- no electromagnetic or sub-cycle detail
+- no DC offset, so currents are symmetrical RMS values
+- network reactances held at nominal frequency
+- inverter controls act on the positive sequence only
+
+The EMT solver is an average-value model: no PWM switching ripple, and the inner-loop and filter parameters are typical values. Results near a ride-through boundary can differ between the two solvers, because EMT includes the first-cycle transient and finite-speed current limiting.
+
+Default parameters are typical values; replace them with your equipment data before relying on results.

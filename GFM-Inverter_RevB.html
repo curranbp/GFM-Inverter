@@ -1,0 +1,1012 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BESS Fault Ride-Through</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;800&family=Red+Hat+Text:wght@400;500;600&family=Red+Hat+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a precise engineering bench instrument, calm and exact.
+   IDEA: a protection engineer's fault-study sheet: one-line diagram, sequence networks, ride-through curves.
+   PICTURE: overlaid customer-voltage traces per battery case, with a pass/fail table against ITIC / SEMI F47.
+   COLOUR and TYPE: navy field, case colours from a validated categorical set, yellow run accent; Red Hat Display + Text, Mono for numbers.
+   LAYOUT: tabs across the top (project, grid, BESS, controls, load, events, outputs); outputs open first. */
+:root{color-scheme:dark;--bg:#0b1433;--panel:#121d47;--panel2:#18245a;--line:#2a377a;--ink:#eef1ff;--muted:#a6afd8;--acc:#f7e463;--s1:#2fa9ae;--s2:#b8981c;--s3:#9d80f5;--fault:rgba(232,69,44,.16);--bad:#ff8a73}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1{font:800 clamp(26px,3.4vw,40px)/1.05 "Red Hat Display",sans-serif;margin:0;text-wrap:balance}
+h2{font:500 13px/1.3 "Red Hat Text";color:var(--muted);margin:0}
+.mono,.num{font-family:"Red Hat Mono",ui-monospace,monospace}
+header{padding:22px max(3vw,16px) 14px;display:flex;flex-wrap:wrap;gap:14px 28px;align-items:end;justify-content:space-between;border-bottom:1px solid var(--line)}
+header p{margin:6px 0 0;color:var(--muted);max-width:70ch}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,select,input{font:inherit;color:var(--ink)}
+button{min-height:40px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);cursor:pointer}
+button:hover{border-color:var(--muted)}
+button.run{background:var(--acc);color:#0b1433;border-color:var(--acc);font-weight:600}
+button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+select,input{background:#0d1640;border:1px solid var(--line);border-radius:6px;min-height:34px;padding:4px 8px;font-size:15px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;border-radius:0;background:transparent;color:var(--muted)}
+.seg button[aria-pressed=true]{background:var(--panel2);color:var(--ink)}
+main{display:block;max-width:1400px;margin:0 auto}
+aside{padding:8px max(2vw,14px) 40px}
+.cols{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:0 40px;align-items:start}
+details{border-top:1px solid var(--line);padding:6px 0;margin-top:10px}
+summary{cursor:pointer;font:600 15px "Red Hat Text";padding:8px 2px;list-style:none;display:flex;justify-content:space-between}
+summary::after{content:"+";color:var(--muted)}details[open]>summary::after{content:"–"}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;align-items:center;padding:4px 2px 10px}
+.grid label{font-size:14px;color:var(--ink)}
+.grid label small{color:var(--muted);font-size:13px}
+.grid input{width:96px;text-align:right;justify-self:end}.grid output{text-align:right}.grid select{width:auto;max-width:190px}
+.grid select{text-align:left}
+.note{font-size:13px;color:var(--muted);margin:2px 2px 10px}
+.simrow{display:grid;grid-template-columns:repeat(3,minmax(0,170px));gap:8px;padding:4px 0 12px}
+.simrow>div{display:grid;gap:3px}.simrow label{font-size:13px;color:var(--muted)}.simrow input,.simrow select{width:100%}.simrow input{text-align:right}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5;padding:6px max(2vw,14px) 0;overflow-x:auto}
+.tabs button{flex:0 0 auto;border:0;border-radius:8px 8px 0 0;background:transparent;color:var(--muted);padding:0 18px;min-height:44px;border-bottom:3px solid transparent;font-weight:500}
+.tabs button[aria-selected=true]{color:var(--ink);background:var(--panel);border-bottom-color:var(--acc)}
+.tabpanel{padding:4px 0 6px}
+h4{font:600 13px "Red Hat Text";color:var(--muted);margin:14px 2px 4px;padding-bottom:4px;border-bottom:1px dashed var(--line)}
+#ssInfo{color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+#ssInfo:empty{display:none}
+.lgi{display:inline-flex;align-items:center;gap:0;cursor:pointer}.lgi input{width:16px;height:16px;margin:0 6px 0 0;min-height:0;accent-color:var(--acc)}.lgi:has(input:not(:checked)){opacity:.55}
+.divs{display:inline-flex;gap:10px;font-size:12px;color:var(--muted);margin-left:auto}.divs select{min-height:28px;padding:1px 4px;font-size:13px}.mmt{display:inline-flex;align-items:center;gap:4px;cursor:pointer}.mmt input{width:15px;height:15px;margin:0;min-height:0;accent-color:var(--acc)}
+.chead{align-items:center}
+.evtog{min-height:40px;padding:0 10px;border:1px solid var(--line);border-radius:8px;color:var(--ink);font-size:15px}
+#motBox{grid-column:1/-1}.motplot{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px 4px;margin-top:10px}
+.mleg{margin:4px 0}.tog{display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;color:var(--muted)}.tog input{width:18px;height:18px;margin:0;min-height:0}.tog i{display:inline-block;width:14px;height:3px;border-radius:2px}
+.mcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));gap:14px}
+.mcard{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.mhead{display:flex;gap:8px;align-items:center}.mhead i{flex:none;width:14px;height:14px;border-radius:3px}.mhead .mname{flex:1;font-weight:600}.mhead button{min-height:34px;padding:0 10px}
+.grid input.chk{width:22px;height:22px;justify-self:end;min-height:0}
+.mchar{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:13px;margin:4px 2px 4px}.mchar dt{color:var(--muted)}.mchar dd{margin:0;text-align:right;font-family:"Red Hat Mono",monospace}
+.mchar.bad dd:last-of-type{color:var(--bad)}
+.grid input.txt{width:min(250px,100%);text-align:left}
+.fname{font:500 14px/1.4 "Red Hat Mono",monospace;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;overflow-wrap:anywhere;margin:0 0 8px}
+label.btn{display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);cursor:pointer}
+label.btn:hover{border-color:var(--muted)}label.btn:focus-within{outline:2px solid var(--acc)}
+button.danger{border-color:var(--bad);color:var(--bad)}button:disabled{opacity:.5;cursor:default}
+.dblist{list-style:none;margin:6px 0 0;padding:0}.dblist li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 12px;align-items:center;padding:8px 0;border-top:1px dashed var(--line)}
+.dblist li div:first-child{display:grid}.dblist b{font-weight:500;overflow-wrap:anywhere}.dblist span{font-size:13px;color:var(--muted)}.dblist li.empty{color:var(--muted);font-size:14px}
+.badge{display:inline-block;font-size:12px;padding:1px 8px;border-radius:99px;border:1px solid var(--line);margin-right:4px;white-space:nowrap}.badge.main{color:var(--s1);border-color:var(--s1)}.badge.simplified{color:var(--acc);border-color:var(--acc)}
+.ev{display:grid;grid-template-columns:62px minmax(0,1fr) 30px;gap:6px;padding:8px 0;border-top:1px dashed var(--line)}
+.ev .vals{grid-column:1/4;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.ev .mvals{grid-template-columns:minmax(0,1fr)}.ev .mvals select{width:100%}
+.ev .vals label{font-size:12px;color:var(--muted);display:grid;gap:2px}
+.ev input{width:100%;text-align:right}
+.ev button{min-height:34px;padding:0;width:30px}
+section.out{padding:14px max(2vw,14px) 40px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.tile b{display:block;font:500 clamp(20px,2.2vw,26px)/1.15 "Red Hat Mono";white-space:nowrap}
+.tile span{font-size:13px;color:var(--muted)}
+.status{font-size:14px;color:var(--muted);margin:0 0 10px}
+.status.bad{color:var(--bad)}
+.chart{background:var(--panel);border:1px solid var(--line);border-radius:10px;margin-bottom:10px;padding:8px 10px 4px}
+.chead{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 14px;align-items:baseline}
+.chead h3{margin:0;font:600 15px "Red Hat Text"}
+.leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--muted)}
+.leg i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.leg b{font:500 13px "Red Hat Mono";color:var(--ink);margin-left:6px}
+.fig{position:relative;height:calc(170px + var(--extra,0px));touch-action:pan-y}
+.fig canvas{position:absolute;inset:0;width:100%;height:100%}
+.hint{font-size:13px;color:var(--muted)}
+textarea{width:100%;min-height:120px;background:#0d1640;color:var(--ink);border:1px solid var(--line);border-radius:6px;font:12px "Red Hat Mono"}
+footer{padding:0 0 30px;color:var(--muted);font-size:13px;max-width:90ch}
+@media(max-width:600px){.tabs{gap:0;padding-inline:6px}.tabs button{padding:0 8px;font-size:14px}.simrow{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:520px){.fig{height:calc(150px + var(--extra,0px))}}
+
+.simrow{grid-template-columns:repeat(4,minmax(0,200px))}.simrow>div[hidden]{display:none}@media(max-width:600px){.simrow{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#caseBox{grid-column:1/-1}.sld{grid-column:1/-1;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:10px}
+.sld svg{width:100%;height:auto;display:block;max-height:220px}.sld text{font:13px "Red Hat Text",sans-serif;fill:var(--ink)}.sld .m{fill:var(--muted);font-size:12px}
+.rwrap{overflow-x:auto;margin-bottom:6px}.rtab{width:100%;border-collapse:collapse;font-size:14px}.rtab th{font:500 13px "Red Hat Text",sans-serif;color:var(--muted);text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+.rtab td{padding:7px 8px;border-bottom:1px dashed var(--line);vertical-align:top}.rtab .r{text-align:right;font-family:"Red Hat Mono",monospace;font-size:13px;white-space:nowrap}
+.rtab td.ok{color:#4ad7a3;white-space:nowrap;font-weight:600}.rtab td.no{color:var(--bad);white-space:nowrap;font-weight:600}.rtab td.why{color:var(--muted);font-size:13px}.rtab td.nw{white-space:nowrap}.rtab td:first-child{min-width:150px}.sw{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:8px;vertical-align:-1px}
+.csel{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--muted)}.csel select{min-height:28px;padding:1px 4px;font-size:13px;max-width:180px}
+@media(max-width:600px){.rtab thead{display:none}.rtab tr{display:grid;padding:8px 0;border-bottom:1px solid var(--line)}.rtab td{border:0;padding:2px 0;text-align:left!important;white-space:normal}.rtab td[data-l]::before{content:attr(data-l)": ";color:var(--muted);font-family:"Red Hat Text",sans-serif}}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>BESS grid-forming fault ride-through</h1>
+    <p>Utility source behind its short-circuit impedance, a battery energy storage system on the customer bus, and the customer load. Compare battery sizes and inverter control technologies for how well each holds the customer voltage through balanced and unbalanced grid faults and through islanding. RMS sequence-network or three-phase EMT simulation.</p>
+  </div>
+  <div class="bar">
+    <div class="seg" role="group" aria-label="Units"><button id="uPhys" aria-pressed="true">kV · Hz · A</button><button id="uPu" aria-pressed="false">per unit</button></div>
+    <button class="run" id="run">Run study</button>
+  </div>
+</header>
+<nav class="tabs" id="tabbar" role="tablist" aria-label="Sections"></nav>
+<main>
+  <aside id="params"></aside>
+  <section class="out tabpanel" id="tp_out" role="tabpanel" aria-labelledby="t_out" hidden>
+    <div class="simrow" id="simBox" role="group" aria-label="Simulation settings"></div>
+    <p class="status" id="status">Ready.</p>
+    <div class="rwrap" id="results"></div>
+    <div id="charts"></div>
+    <div class="bar" style="margin:6px 0 16px">
+      <label class="tog evtog"><input type="checkbox" id="evLab" checked> Event labels</label>
+      <button id="reset">Reset zoom</button>
+      <button id="csvCopy">Copy CSV</button>
+      <button id="csvDl">Download CSV</button>
+      <button id="pdfBtn" class="run">Export PDF</button>
+      <span class="hint" id="csvMsg">Drag a box on a chart to zoom: time zooms every chart, values zoom that chart. A flat drag zooms time only, a tall one values only. Double-click or Reset zoom to go back.</span>
+    </div>
+    <footer>
+      <p>Two solvers. <b>RMS</b>: quasi-static phasor model using positive-, negative- and zero-sequence networks solved at every step; the fault point sits inside the utility impedance at the chosen distance from the POI. Inverter controls act on the positive sequence. Grid-forming inverters are voltage sources behind their output and transformer impedance; when a phase current would exceed the limit they either saturate the current reference (same angle, scaled to the limit) or add an adaptive virtual impedance. In the negative sequence a grid-forming inverter either holds balanced voltage (and absorbs negative-sequence current) or suppresses it; the grid-following baseline injects positive-sequence current only. Customer load is ZIP in the positive sequence and constant impedance in the negative sequence, with no zero-sequence path. Network reactances are at nominal frequency; there is no DC offset and no electromagnetic (sub-cycle) detail, so fault and inrush currents are symmetrical RMS values. <b>EMT</b>: three-phase instantaneous solution (trapezoidal companion models, 10–50 µs step) of the same network with coupled sequence impedances, YNd/Dyn transformer units with magnetising saturation, a breaker that interrupts at current zero and fault arcs that clear at current zero; the inverter is an average-value voltage source behind an LC filter with proportional-resonant current control, a capacitor voltage loop tracking the internal voltage behind an instantaneous virtual impedance, and the same droop, VSM, dVOC or PLL outer controls; current limiting is a fast adaptive virtual impedance with an instantaneous clamp. EMT shows DC offset, first-cycle overcurrent and limiting dynamics; plotted voltages and currents are one-cycle sliding RMS values so the ride-through check is consistent between solvers. In EMT the fault inception angle follows the event time (at 60 Hz, 0.5 s is a phase-A voltage peak; add 4.17 ms for a zero crossing and the largest DC offset). Switching (PWM) ripple is not modelled. Parameters are typical values; replace them with your equipment data before relying on results.</p>
+    </footer>
+  </section>
+</main>
+<script>
+{
+// ---------- BESS fault ride-through core: sequence networks, inverter models, simulation ----------
+// System per unit on SB MVA and nominal kV. Node F = fault point inside the grid impedance, node P = customer bus (POI).
+function makeCore(){
+const SB=100,a2=[-0.5,-Math.sqrt(3)/2],a1=[-0.5,Math.sqrt(3)/2];
+const add=(a,b)=>[a[0]+b[0],a[1]+b[1]],sub=(a,b)=>[a[0]-b[0],a[1]-b[1]],mul=(a,b)=>[a[0]*b[0]-a[1]*b[1],a[0]*b[1]+a[1]*b[0]],
+  div=(a,b)=>{const d=b[0]*b[0]+b[1]*b[1];return[(a[0]*b[0]+a[1]*b[1])/d,(a[1]*b[0]-a[0]*b[1])/d]},inv=z=>div([1,0],z),abs=z=>Math.hypot(z[0],z[1]),
+  sc=(z,s)=>[z[0]*s,z[1]*s],conj=z=>[z[0],-z[1]],ej=t=>[Math.cos(t),Math.sin(t)],ang=z=>Math.atan2(z[1],z[0]),Z0=[0,0];
+const zxr=(mag,xr)=>{const t=Math.atan(xr);return[mag*Math.cos(t),mag*Math.sin(t)]};
+const phases=(s0,s1,s2)=>[add(add(s0,s1),s2),add(add(s0,mul(a2,s1)),mul(a1,s2)),add(add(s0,mul(a1,s1)),mul(a2,s2))];
+
+// ---- build per-case system description ----
+function build(p,cs){
+  const Zb=p.kV*p.kV/SB,scc=Math.sqrt(3)*p.kV*p.Isc,zs=SB/scc;                     // grid Thevenin, pu on SB
+  const Zs1=zxr(zs,p.XR),X0=Zs1[1]*p.X0X1,Zs0=[X0*p.R0X0,X0];
+  const kb=SB/cs.mva;                                                             // BESS pu -> system pu (impedance)
+  const Zt=sc(zxr(p.Zt,p.XRt),kb),Zv=sc(zxr(p.Zv,p.XRv),kb),Zg=add(Zt,Zv);
+  const Yt0=p.xfmr==='YNd'?inv(Zt):Z0;
+  const Ib_bess=cs.mva/SB;                                                        // 1 pu BESS current, in system pu
+  return{p,cs,Zb,scc,Zs1,Zs0,Zt,Zv,Zg,Yt0,kb,Ib:Ib_bess,P0:p.PL/SB,Q0:p.QL/SB,Vs:[p.Vs,0],
+    shift:p.xfmr==='YNd'?-Math.PI/6:Math.PI/6,vg:1};
+}
+// ZIP load admittance (pos seq) at |V| and frequency w
+function loadY(S,v,w,P,Q){const p=S.p;v=Math.max(v,1e-3);const r=v<p.Vlow?v/p.Vlow:1,sz=(p.zp+p.ip+p.pp)||1,sq=(p.zq+p.iq+p.pq)||1;
+  const pl=P*((p.zp*v*v+p.ip*v*r+p.pp*r*r)/sz)*(1+p.Kpf*(w-1)),ql=Q*((p.zq*v*v+p.iq*v*r+p.pq*r*r)/sq)*(1+p.Kqf*(w-1));return[pl/(v*v),-ql/(v*v)]}
+// ---- sequence-network solution ----
+// inv: {mode:'V', E1, Zg1, neg:'absorb'|'open', Zx} or {mode:'I', I1, I2}
+function net(S,cond,iv,w){
+  const al=Math.min(1-1e-4,Math.max(1e-4,cond.fault?cond.fault.loc:0.5));
+  const solveAt=vl=>{
+    const YL1=loadY(S,vl,w,cond.P,cond.Q),YL2=[cond.P,-cond.Q];   // neg-seq load: constant impedance at nominal
+    const Zg1=iv.mode==='V'?add(S.Zg,iv.Zx||Z0):null;
+    const nets=[0,1,2].map(k=>{ // k: 0 zero, 1 pos, 2 neg
+      const Zs=k===0?S.Zs0:S.Zs1,Za=sc(Zs,1-al),Zb=sc(Zs,al),ya=inv(Za),yb=cond.brk?inv(Zb):Z0;
+      let y22=add(yb,k===1?YL1:k===2?YL2:Z0);if(k===0)y22=add(y22,S.Yt0);
+      let J2=Z0;
+      if(iv.mode==='V'){if(k===1){y22=add(y22,inv(Zg1));J2=div(iv.E1,Zg1)}else if(k===2&&iv.neg!=='open')y22=add(y22,inv(Zg1))}
+      else J2=k===1?iv.I1:k===2?iv.I2:Z0;
+      y22=add(y22,[1e-9,0]);
+      const Y11=add(ya,yb),Y12=sc(yb,-1),det=sub(mul(Y11,y22),mul(Y12,Y12));
+      const i11=div(y22,det),i12=div(sc(Y12,-1),det),i22=div(Y11,det);
+      const J1=k===1?mul(S.Vs,ya):Z0;
+      return{i11,i12,i22,J1,J2,Zth:i11,Vth:add(mul(i11,J1),mul(i12,J2)),Zb,Zg1}});
+    // fault currents leaving each sequence network at F
+    let IF=[Z0,Z0,Z0];
+    if(cond.fault){const f=cond.fault,Zf=f.Zf,[n0,n1,n2]=nets;
+      if(f.type==='3ph'){IF=[div(n0.Vth,add(n0.Zth,Zf)),div(n1.Vth,add(n1.Zth,Zf)),div(n2.Vth,add(n2.Zth,Zf))];IF[0]=Z0}
+      else if(f.type==='slg'){const I=div(add(add(n0.Vth,n1.Vth),n2.Vth),add(add(add(n0.Zth,n1.Zth),n2.Zth),sc(Zf,3)));IF=[I,I,I]}
+      else if(f.type==='ll'){const I=div(sub(n1.Vth,n2.Vth),add(add(n1.Zth,n2.Zth),Zf));IF=[Z0,I,sc(I,-1)]}
+      else{const Z0g=add(n0.Zth,sc(Zf,3)),y1=inv(n1.Zth),y2=inv(n2.Zth),y0=inv(Z0g);
+        const Vx=div(add(add(mul(n1.Vth,y1),mul(n2.Vth,y2)),mul(n0.Vth,y0)),add(add(y1,y2),y0));
+        IF=[mul(sub(n0.Vth,Vx),y0),mul(sub(n1.Vth,Vx),y1),mul(sub(n2.Vth,Vx),y2)]}}
+    const V=nets.map((n,k)=>{const j1=sub(n.J1,IF[k]);return{F:add(mul(n.i11,j1),mul(n.i12,n.J2)),P:add(mul(n.i12,j1),mul(n.i22,n.J2))}});
+    let I1,I2;if(iv.mode==='V'){I1=div(sub(iv.E1,V[1].P),nets[1].Zg1);I2=iv.neg==='open'?Z0:div(sc(V[2].P,-1),nets[1].Zg1)}else{I1=iv.I1;I2=iv.I2}
+    return{V,IF,I1,I2,Ig:[0,1,2].map(k=>cond.brk?div(sub(V[k].F,V[k].P),nets[k].Zb):Z0)}};
+  // ZIP load: fixed-point on |V|; if it does not settle (a current source into constant-power load can have two
+  // solutions) take the root nearest the previous step
+  const ref=iv.track&&iv.vref>0?iv.vref:S.vg;let vl=ref,out=null,ok=false;
+  for(let it=0;it<30;it++){out=solveAt(vl);const v1=abs(out.V[1].P);if(Math.abs(v1-vl)<1e-9){ok=true;break}vl=it>12?0.5*(vl+v1):v1}
+  if(ok&&iv.track&&Math.abs(abs(out.V[1].P)-ref)>0.12)ok=false;   // big jump with a current source: make sure we stay on the nearest branch
+  if(!ok){const h=v=>abs(solveAt(v).V[1].P)-v,roots=[];let pv=0.02,ph=h(pv);
+    for(let k=1;k<=60;k++){const v=0.02+k*0.03,hv=h(v);if(ph*hv<=0){let lo=pv,hi=v,hl=ph;for(let m=0;m<40;m++){const md=(lo+hi)/2,hm=h(md);if(hl*hm<=0)hi=md;else{lo=md;hl=hm}}roots.push((lo+hi)/2)}pv=v;ph=hv}
+    if(roots.length){const r0=roots.reduce((a,b)=>Math.abs(b-ref)<Math.abs(a-ref)?b:a);out=solveAt(r0)}}
+  S.vg=abs(out.V[1].P);return out}
+// inverter-side phase currents (pu of BESS rating): transformer phase shift, zero sequence stays in the delta/grounding
+function invPh(S,I1,I2){const s1=mul(I1,ej(S.shift)),s2=mul(I2,ej(-S.shift));return phases(Z0,s1,s2).map(z=>abs(z)/S.Ib)}
+// grid-forming source with current limiting
+function gfm(S,cond,E1,w){const cs=S.cs,iv={mode:'V',E1,neg:cs.neg};let r=net(S,cond,iv,w),pk=Math.max(...invPh(S,r.I1,r.I2));
+  if(pk<=cs.imax){S.lastI=null;return{r,lim:0,pk}}
+  if(cs.climit==='vi'){const dir=zxr(1,S.p.XRvi);let lo=0,hi=0.05;
+    const f=z=>{const rr=net(S,cond,{...iv,Zx:sc(dir,z)},w);return[rr,Math.max(...invPh(S,rr.I1,rr.I2))]};
+    let rh;for(let k=0;k<40;k++){rh=f(hi);if(rh[1]<=cs.imax)break;lo=hi;hi*=2}
+    for(let k=0;k<22;k++){const m=(lo+hi)/2,rm=f(m);if(rm[1]>cs.imax)lo=m;else{hi=m;rh=rm}}
+    return{r:rh[0],lim:1,pk:rh[1],zx:hi}}
+  // current-reference saturation: I = sat((E - V)/Zg), solved by relaxation
+  let I1=S.lastI?S.lastI[0]:r.I1,I2=S.lastI?S.lastI[1]:r.I2;
+  for(let k=0;k<40;k++){const s=Math.min(1,cs.imax/Math.max(...invPh(S,I1,I2),1e-9)),t1=sc(I1,s),t2=sc(I2,s);
+    r=net(S,cond,{mode:'I',I1:t1,I2:t2},w);const R1=div(sub(E1,r.V[1].P),S.Zg),R2=cs.neg==='open'?Z0:div(sc(r.V[2].P,-1),S.Zg);
+    const n1=add(sc(I1,0.5),sc(R1,0.5)),n2=add(sc(I2,0.5),sc(R2,0.5));const d=abs(sub(n1,I1))+abs(sub(n2,I2));I1=n1;I2=n2;if(d<2e-6*S.Ib)break}
+  S.lastI=[I1,I2];const s=Math.min(1,cs.imax/Math.max(...invPh(S,I1,I2),1e-9));r=net(S,cond,{mode:'I',I1:sc(I1,s),I2:sc(I2,s)},w);
+  return{r,lim:s<0.9999?1:0,pk:Math.max(...invPh(S,r.I1,r.I2))}}
+
+// ---- technologies: state layout, initialisation, derivatives ----
+const TECH={
+ droop:{n:'Grid-forming: droop',ns:3},vsm:{n:'Grid-forming: virtual synchronous machine',ns:3},
+ dvoc:{n:'Grid-forming: dispatchable virtual oscillator',ns:2},gfl:{n:'Grid-following (PLL) baseline',ns:4}};
+// find steady state with grid connected and no fault
+function initCase(S,cond){const p=S.p,cs=S.cs,Ps=p.Pb/SB,Qs=p.Qb/SB;
+  if(cs.tech==='gfl'){let r=net(S,cond,{mode:'I',I1:[Ps,-Qs],I2:Z0},1);
+    for(let k=0;k<50;k++){const V=r.V[1].P,I=div(conj([Ps,Qs]),conj(V));r=net(S,cond,{mode:'I',I1:I,I2:Z0},1)}
+    const V=r.V[1].P,th=ang(V),v=abs(V);return{x:[th,0,Ps/v/S.Ib,Qs/v/S.Ib],aux:{v0:v},r}}
+  // GFM: Newton on E so that internal-node power = (Ps,Qs)
+  let E=[1.02,0.05];const g=E=>{const r=net(S,cond,{mode:'V',E1:E,neg:cs.neg},1),s=mul(E,conj(r.I1));return[s[0]-Ps,s[1]-Qs,r]};
+  for(let k=0;k<40;k++){const f0=g(E),h=1e-6,fa=g(add(E,[h,0])),fb=g(add(E,[0,h]));const J=[[(fa[0]-f0[0])/h,(fb[0]-f0[0])/h],[(fa[1]-f0[1])/h,(fb[1]-f0[1])/h]];
+    const det=J[0][0]*J[1][1]-J[0][1]*J[1][0];const dx=(f0[0]*J[1][1]-f0[1]*J[0][1])/det,dy=(J[0][0]*f0[1]-J[1][0]*f0[0])/det;E=sub(E,[dx,dy]);if(Math.abs(dx)+Math.abs(dy)<1e-12)break}
+  const Em=abs(E),d=ang(E),Pb=Ps/S.Ib,Qb=Qs/S.Ib;
+  const x=cs.tech==='dvoc'?[E[0],E[1]]:cs.tech==='vsm'?[d,1,Qb]:[d,Pb,Qb];
+  return{x,aux:{V0:Em,P0:Pb,Q0:Qb},r:g(E)[2]}}
+return{SB,add,sub,mul,div,inv,abs,sc,conj,ej,ang,phases,build,net,gfm,invPh,initCase,TECH,loadY};
+}
+const CORE=makeCore();
+
+// ---------- time-domain simulation of one case ----------
+function simCase(p,cs,events){
+  const C=CORE,S=C.build(p,cs),wb=2*Math.PI*p.f0,dt=p.dt,N=Math.round(p.tEnd/dt),ct=p.ctrl[cs.tech]||{};
+  if(!(N>=10))return{err:'Duration must be at least 10 timesteps.'};if(N>4e5)return{err:'Too many steps: increase the timestep or shorten the run (limit 400,000).'};
+  const Zbase=p.kV*p.kV/C.SB,evs=events.map(e=>({...e})).sort((a,b)=>a.t-b.t);
+  function evState(t){const c={brk:true,fault:null,P:S.P0,Q:S.Q0};
+    for(const e of evs){if(t<e.t-1e-9)continue;const on=!(e.d>0)||t<e.t+e.d-1e-9;
+      if(e.type==='fault'&&on)c.fault={type:e.ft||'3ph',Zf:[Math.max(e.a,0)/Zbase+1e-6,0],loc:Math.min(1,Math.max(0,e.b/100))};
+      else if(e.type==='brkOpen')c.brk=false;else if(e.type==='brkClose')c.brk=true;
+      else if(e.type==='load'&&on){c.P+=e.a/C.SB;c.Q+=e.b/C.SB}}
+    return c}
+  const c0=evState(0),c0ss={...c0,fault:null,brk:true,P:S.P0,Q:S.Q0};
+  const I0=C.initCase(S,c0ss);const aux=I0.aux,warn=[];if(cs.tech==='gfl'){aux.P0b=I0.x[2];aux.Q0b=I0.x[3]}
+  if(Math.max(...C.invPh(S,I0.r.I1,I0.r.I2))>cs.imax+1e-6)warn.push('pre-fault BESS current exceeds its current limit');
+  let x=[...I0.x,cs.soc];let trip=false,tLo=0,vPrev=0;const NS=x.length,iS=NS-1;let wPrev=1,out=null;
+  const lim=(v,lo,hi)=>v<lo?lo:v>hi?hi:v;
+  function f(x,cond){const dx=new Array(NS).fill(0);let r,lim_=0,w=1,Sm,Ib1,Ib2;
+    if(cs.tech==='gfl'){const [th,xi,Ip,Iq]=x,I1=trip?[0,0]:C.sc(C.mul([Ip,-Iq],C.ej(th)),S.Ib);
+      r=C.net(S,cond,{mode:'I',I1,I2:[0,0],track:true,vref:vPrev},wPrev);const V=r.V[1].P,v=C.abs(V),Vq=C.mul(V,C.ej(-th))[1];
+      let dw=ct.kp*Vq+xi;const sat=Math.abs(dw)>0.2;dw=lim(dw,-0.2,0.2);w=1+dw;dx[0]=wb*dw;dx[1]=sat&&Math.sign(Vq)===Math.sign(dw)?0:ct.ki*Vq;
+      const vv=Math.max(v,0.05),fr=v<ct.Vdb;let iq=aux.Q0b+(fr?ct.Kfrt*(1-v):0),ip=aux.P0b*aux.v0/vv;
+      iq=lim(iq,-cs.imax,cs.imax);const ipm=Math.sqrt(Math.max(0,cs.imax*cs.imax-iq*iq));ip=lim(ip,-ipm,ipm);
+      const Tc=Math.max(ct.Tc,dt);dx[2]=trip?-Ip/Tc:(ip-Ip)/Tc;dx[3]=trip?-Iq/Tc:(iq-Iq)/Tc;lim_=fr?1:0;Ib1=I1;Ib2=[0,0];
+      Sm=C.sc(C.mul(V,C.conj(I1)),1/S.Ib)}
+    else{let E;
+      if(cs.tech==='dvoc'){E=[x[0],x[1]];const m=C.abs(E);if(m>ct.Emax)E=C.sc(E,ct.Emax/m);w=wPrev}
+      else{const d=x[0];if(cs.tech==='droop')w=1+ct.mp/100*(aux.P0-x[1]);else w=x[1];
+        const qf=cs.tech==='droop'?x[2]:x[2],Em=lim(aux.V0+ct.nq/100*(aux.Q0-qf),ct.Emin,ct.Emax);E=C.sc(C.ej(d),Em)}
+      const g=C.gfm(S,cond,E,w);r=g.r;lim_=g.lim;Ib1=r.I1;Ib2=r.I2;
+      const Vc=C.add(r.V[1].P,C.mul(S.Zg,r.I1));Sm=C.sc(C.mul(Vc,C.conj(r.I1)),1/S.Ib);     // converter-terminal power, BESS pu
+      if(cs.tech==='droop'){dx[0]=wb*(w-1);const Tf=Math.max(ct.Tf,dt);dx[1]=(Sm[0]-x[1])/Tf;dx[2]=(Sm[1]-x[2])/Tf}
+      else if(cs.tech==='vsm'){dx[0]=wb*(x[1]-1);dx[1]=(aux.P0+(1-x[1])*100/ct.R-Sm[0]-ct.D*(x[1]-1))/(2*ct.H);dx[2]=(Sm[1]-x[2])/Math.max(ct.Tq,dt)}
+      else{const e=[x[0],x[1]],V2=aux.V0*aux.V0,i=C.sc(r.I1,1/S.Ib),k=C.ej(ct.kappa*Math.PI/180);
+        const t1=C.sub(C.sc(C.mul([aux.P0,-aux.Q0],e),1/V2),i),de=C.add(C.sc(C.mul(k,t1),ct.eta),C.sc(e,ct.eta*ct.alpha*(V2-(e[0]*e[0]+e[1]*e[1]))/V2));
+        dx[0]=de[0];dx[1]=de[1];const ee=e[0]*e[0]+e[1]*e[1];w=1+((de[1]*e[0]-de[0]*e[1])/Math.max(ee,1e-6))/wb}}
+    dx[iS]=-100*Sm[0]*cs.mva/(cs.mwh*3600);
+    out={r,w,lim:lim_,Sm,Ib1,Ib2};return dx}
+  const keys=['va','vb','vc','vab','vbc','vca','v1','v2','f','ia','ib','ic','ipk','p','q','ig','soc','lim'];
+  const ch={t:new Float64Array(N+1)};for(const k of keys)ch[k]=new Float64Array(N+1);
+  const Ibk=C.SB/(Math.sqrt(3)*p.kV),add=(a,b,h)=>a.map((v,k)=>v+h*b[k]);let lastK=N,div='';
+  for(let k=0;k<=N;k++){const t=k*dt,cond=evState(t);const k1=f(x,cond),o=out,V=o.r.V;
+    const ph=C.phases(V[0].P,V[1].P,V[2].P),ll=[C.sub(ph[0],ph[1]),C.sub(ph[1],ph[2]),C.sub(ph[2],ph[0])];
+    const ip=C.invPh(S,o.Ib1,o.Ib2),Sp=C.add(C.mul(V[1].P,C.conj(o.Ib1)),C.mul(V[2].P,C.conj(o.Ib2))),ig=C.phases(o.r.Ig[0],o.r.Ig[1],o.r.Ig[2]).map(C.abs);
+    ch.t[k]=t;ch.va[k]=C.abs(ph[0]);ch.vb[k]=C.abs(ph[1]);ch.vc[k]=C.abs(ph[2]);ch.vab[k]=C.abs(ll[0])/Math.sqrt(3);ch.vbc[k]=C.abs(ll[1])/Math.sqrt(3);ch.vca[k]=C.abs(ll[2])/Math.sqrt(3);
+    ch.v1[k]=C.abs(V[1].P);ch.v2[k]=C.abs(V[2].P);ch.f[k]=o.w*p.f0;ch.ia[k]=ip[0];ch.ib[k]=ip[1];ch.ic[k]=ip[2];ch.ipk[k]=Math.max(...ip);
+    if(cs.tech==='gfl'&&!trip){const fz=o.w*p.f0,vz=C.abs(V[1].P);if(fz<ct.fLo||fz>ct.fHi||vz<ct.vTrip){tLo+=dt;if(tLo>=ct.tTrip-1e-12){trip=true;warn.push(`grid-following inverter tripped at ${t.toFixed(3)} s (${fz<ct.fLo||fz>ct.fHi?'frequency':'undervoltage'} protection)`)}}else tLo=0}
+    ch.p[k]=Sp[0]*C.SB;ch.q[k]=Sp[1]*C.SB;ch.ig[k]=Math.max(...ig)*Ibk;ch.soc[k]=x[iS];vPrev=C.abs(V[1].P);ch.lim[k]=o.lim;wPrev=o.w;
+    if(!x.every(isFinite)||!isFinite(ch.va[k])){div=`Simulation stopped at t = ${t.toFixed(3)} s (numerical blow-up — reduce the timestep).`;lastK=k-1;break}
+    if(k===N)break;
+    let xn;if(p.method==='euler')xn=add(x,k1,dt);else if(p.method==='heun'){const k2=f(add(x,k1,dt),cond);xn=x.map((v,j)=>v+dt/2*(k1[j]+k2[j]))}
+    else{const k2=f(add(x,k1,dt/2),cond),k3=f(add(x,k2,dt/2),cond),k4=f(add(x,k3,dt),cond);xn=x.map((v,j)=>v+dt/6*(k1[j]+2*k2[j]+2*k3[j]+k4[j]))}
+    x=xn}
+  if(lastK<N)for(const key in ch)ch[key]=ch[key].subarray(0,Math.max(lastK+1,1));
+  if(x[iS]<=0)warn.push('battery state of charge reached 0 %');
+  return{ch,n:Math.max(lastK+1,1),dt,warn,diverged:div,S}}
+
+// ---------- EMT (electromagnetic transient) simulation of one case ----------
+// Three-phase (abc) nodal solution with trapezoidal companion models (backward Euler for two steps after every
+// switching event to suppress numerical ringing). Instantaneous values are per unit of peak, so a balanced
+// 1 pu waveform peaks at 1. Network quantities are on the system base; the inverter controls work on the
+// BESS base. The inverter is an average-value model: a controlled voltage source behind an LC filter.
+function simEMT(p,cs,events){
+  const C=CORE,S=C.build(p,cs),ct=p.ctrl[cs.tech]||{},wb=2*Math.PI*p.f0,dt=p.dtE,SB=C.SB;
+  const {add,sub,mul,div,abs,sc,conj,ej}=C;
+  if(!(dt>0&&dt<=5e-4))return{err:'EMT timestep must be greater than 0 and at most 0.5 ms.'};
+  const m=Math.max(1,Math.round(p.dtO/dt)),dto=m*dt,N=Math.round(p.tEnd/dto);
+  if(!(N>=10))return{err:'Duration must be at least 10 EMT output samples.'};
+  if(N*m>6e6)return{err:'Too many EMT steps: lengthen the EMT timestep or shorten the run (limit 6,000,000 per case).'};
+  if(N>2e5)return{err:'Too many EMT output samples: lengthen the output interval (limit 200,000).'};
+  for(const [k,l] of [['em_Lf','filter reactance'],['em_Bf','filter capacitor'],['em_fcc','current loop bandwidth'],['em_fsep','sequence separator bandwidth'],['em_Xm','magnetising reactance'],['em_Xsat','saturated reactance']])
+    if(!(p[k]>0))return{err:`EMT ${l} must be positive.`};
+  const Zbase=p.kV*p.kV/SB,evs=events.map(e=>({...e})).sort((a,b)=>a.t-b.t),warn=[];
+  function evState(t){const c={brk:true,fault:null,P:S.P0,Q:S.Q0};
+    for(const e of evs){if(t<e.t-1e-12)continue;const on=!(e.d>0)||t<e.t+e.d-1e-12;
+      if(e.type==='fault'&&on)c.fault={type:e.ft||'3ph',R:Math.max(e.a,0)/Zbase+1e-6,loc:Math.min(1,Math.max(0,e.b/100))};
+      else if(e.type==='brkOpen')c.brk=false;else if(e.type==='brkClose')c.brk=true;
+      else if(e.type==='load'&&on){c.P+=e.a/SB;c.Q+=e.b/SB}}
+    return c}
+  const kb=S.kb,Ib=S.Ib,r3=Math.sqrt(3),A2=[-0.5,-r3/2],A1=[-0.5,r3/2],rotk=(X,k)=>k===0?X:k===1?mul(X,A2):mul(X,A1);
+  const NN=12,nF=0,nB=3,nP=6,nX=9,yn=p.xfmr==='YNd',nW=yn?nP:nX,Rbr=1e-6,GSH=1e-7;
+  // ---- parameters ----
+  const Xf=p.em_Lf,Rf=Xf/Math.max(p.em_XRf,0.5),Bf=p.em_Bf,Td=Math.max(p.em_Td,0),wcc=2*Math.PI*p.em_fcc,Kpc=wcc*Xf/wb,Kic=Kpc*wcc/8,
+    Kpv=p.em_Kpv,ksep=2*Math.PI*p.em_fsep,Kz=Math.max(p.em_Kz,0),Xm=p.em_Xm,sat=p.em_sat==='on',knee=p.em_knee,Xsat=p.em_Xsat,
+    adl=Td>0?1-Math.exp(-dt/Td):1,Vcmax=1.8;
+  const Zv=C.sc(S.Zv,1/kb),ZvT=C.sc(S.Zg,1/kb),dirvi=(()=>{const t=Math.atan(p.XRvi);return[Math.cos(t),Math.sin(t)]})();   // BESS pu
+  // ---- small dense linear algebra ----
+  function minv(A,n){const M=Array.from({length:n},(_,i)=>[...Array.from({length:n},(_,j)=>A[i*n+j]),...Array.from({length:n},(_,j)=>i===j?1:0)]);
+    for(let c=0;c<n;c++){let pv=c;for(let r=c+1;r<n;r++)if(Math.abs(M[r][c])>Math.abs(M[pv][c]))pv=r;[M[c],M[pv]]=[M[pv],M[c]];const d=M[c][c];
+      for(let j=0;j<2*n;j++)M[c][j]/=d;for(let r=0;r<n;r++)if(r!==c){const f=M[r][c];if(f)for(let j=0;j<2*n;j++)M[r][j]-=f*M[c][j]}}
+    const o=new Float64Array(n*n);for(let i=0;i<n;i++)for(let j=0;j<n;j++)o[i*n+j]=M[i][n+j];return o}
+  const Y=new Float64Array(NN*NN),piv=new Int32Array(NN),J=new Float64Array(NN),v=new Float64Array(NN);
+  function luF(){for(let k=0;k<NN;k++){let pv=k,mx=Math.abs(Y[k*NN+k]);for(let r=k+1;r<NN;r++){const a=Math.abs(Y[r*NN+k]);if(a>mx){mx=a;pv=r}}piv[k]=pv;
+      if(pv!==k)for(let j=0;j<NN;j++){const t=Y[k*NN+j];Y[k*NN+j]=Y[pv*NN+j];Y[pv*NN+j]=t}const d=Y[k*NN+k];
+      for(let r=k+1;r<NN;r++){const f=Y[r*NN+k]/d;Y[r*NN+k]=f;if(f)for(let j=k+1;j<NN;j++)Y[r*NN+j]-=f*Y[k*NN+j]}}}
+  function luS(){for(let k=0;k<NN;k++){const pv=piv[k];if(pv!==k){const t=J[k];J[k]=J[pv];J[pv]=t}}
+    for(let i=0;i<NN;i++){let s=J[i];for(let j=0;j<i;j++)s-=Y[i*NN+j]*v[j];v[i]=s}
+    for(let i=NN-1;i>=0;i--){let s=v[i];for(let j=i+1;j<NN;j++)s-=Y[i*NN+j]*v[j];v[i]=s/Y[i*NN+i]}}
+  // ---- branch elements: branch voltage = Σ coef·v(node) + e; current i = G·(branch voltage) + h ----
+  function El(rows,R,L,Cv){const n=rows.length;return{rows,m:n,R,L,Cv,G:new Float64Array(n*n),H1:new Float64Array(n*n),H2:new Float64Array(n*n),
+    vb:new Float64Array(n),i:new Float64Array(n),e:new Float64Array(n),h:new Float64Array(n),q:new Float64Array(n)}}
+  function coef(el,be){const n=el.m,G=el.G,H1=el.H1,H2=el.H2;G.fill(0);H1.fill(0);H2.fill(0);
+    if(el.Cv){for(let k=0;k<n;k++){const Rs=el.Rs||0,kc=(be?1:0.5)*dt/el.Cv[k],g=1/(Rs+kc);G[k*n+k]=g;H1[k*n+k]=-g;H2[k*n+k]=be?g*Rs:g*(Rs-kc)}return}
+    const A=new Float64Array(n*n);for(let k=0;k<n*n;k++)A[k]=(be?el.R[k]:el.R[k]/2)+el.L[k]/dt;const Ai=minv(A,n);
+    for(let k=0;k<n*n;k++)G[k]=be?Ai[k]:Ai[k]/2;
+    for(let a=0;a<n;a++)for(let b=0;b<n;b++){let s=0;
+      if(be){for(let c=0;c<n;c++)s+=Ai[a*n+c]*el.L[c*n+b]/dt;H2[a*n+b]=s}
+      else{H1[a*n+b]=G[a*n+b];for(let c=0;c<n;c++)s+=G[a*n+c]*(el.R[c*n+b]/2-el.L[c*n+b]/dt);H2[a*n+b]=-2*s}}}
+  const dg=(z,n)=>{const R=new Float64Array(n*n),L=new Float64Array(n*n);for(let k=0;k<n;k++){R[k*n+k]=z[0];L[k*n+k]=z[1]/wb}return[R,L]};
+  const Zself=sc(add(S.Zs0,sc(S.Zs1,2)),1/3),Zmut=sc(sub(S.Zs0,S.Zs1),1/3);
+  const cpl=f=>{const R=new Float64Array(9),L=new Float64Array(9);for(let a=0;a<3;a++)for(let b=0;b<3;b++){const z=a===b?Zself:Zmut;R[a*3+b]=z[0]*f;L[a*3+b]=z[1]*f/wb}return[R,L]};
+  const rows3=f=>[0,1,2].map(f);
+  const eZa=El(rows3(k=>[[nF+k,-1]]),...cpl(0.5)),eZb=El(rows3(k=>[[nF+k,1],[nB+k,-1]]),...cpl(0.5));
+  const firstF=evs.find(e=>e.type==='fault');let al=Math.min(1-1e-4,Math.max(1e-4,firstF?firstF.b/100:0.5));
+  const setSplit=a=>{[eZa.R,eZa.L]=cpl(1-a);[eZb.R,eZb.L]=cpl(a);if(dmpAB){for(let k=0;k<3;k++){dmpAB[0].R[k*3+k]=20*2*eZa.L[k*3+k]/dt;dmpAB[1].R[k*3+k]=20*2*eZb.L[k*3+k]/dt}}};let dmpAB=null;setSplit(al);
+  const ePole=[0,1,2].map(k=>El([[[nB+k,1],[nP+k,-1]]],...dg([Rbr,0],1)));
+  // customer load: constant-impedance share as delta-connected R and L (or C); the rest is a current injection
+  const sz=(p.zp+p.ip+p.pp)||1,sq=(p.zq+p.iq+p.pq)||1,Gz=p.zp/sz*S.P0,Bz=p.zq/sq*S.Q0,Yfix=[Gz,-Bz];
+  const dl=k=>[[nP+k,1],[nP+(k+1)%3,-1]],fixed=[];
+  const eLR=Gz>1e-9?El(rows3(dl),...dg([3/Gz,0],3)):null;
+  const eLL=Bz>1e-9?El(rows3(dl),...dg([0,3/Bz],3)):null,eLC=Bz<-1e-9?El(rows3(dl),null,null,[1,1,1].map(()=>-Bz/3/wb)):null;
+  // transformer: three single-phase units, leakage on the grounded-wye side; magnetising branch on the wye winding
+  const Zts=S.Zt,s3=1/r3;
+  const eT=El(rows3(k=>yn?[[nP+k,1],[nX+k,-s3],[nX+(k+1)%3,s3]]:[[nX+k,1],[nP+k,-s3],[nP+(k+1)%3,s3]]),...dg(Zts,3));
+  const Xms=Xm*kb,eM=El(rows3(k=>[[nW+k,1]]),...dg([0,Xms],3));
+  const Bs=Bf/kb,eCf=El(rows3(k=>[[nX+k,1]]),null,null,[Bs/wb,Bs/wb,Bs/wb]);
+  const Zfs=[Rf*kb,Xf*kb],eCv=El(rows3(k=>[[nX+k,-1]]),...dg(Zfs,3));
+  for(const e of [eLR,eLL,eLC,eT,eM,eCf,eCv])if(e)fixed.push(e);
+  // parallel damping resistors across inductive branches (Rp = Kd·2L/Δt): negligible at power frequency, they
+  // damp the undamped trapezoidal mode at the Nyquist frequency that inductive cut-sets otherwise keep alive
+  const Kd=20,dmp=el=>{const n=el.m,R=new Float64Array(n*n),L=new Float64Array(n*n);for(let k=0;k<n;k++)R[k*n+k]=Kd*2*el.L[k*n+k]/dt;const d=El(el.rows,R,L);d.e=el.e;return d};
+  const eDa=dmp(eZa),eDb=dmp(eZb);dmpAB=[eDa,eDb];for(const e of [eT,eM,eLL,eCv])if(e)fixed.push(dmp(e));
+  function faultEls(f){if(!f)return[];const R=[f.R,0];
+    if(f.type==='3ph')return[0,1,2].map(k=>El([[[nF+k,1]]],...dg(R,1)));
+    if(f.type==='slg')return[El([[[nF,1]]],...dg(R,1))];
+    if(f.type==='ll')return[El([[[nF+1,1],[nF+2,-1]]],...dg(R,1))];
+    return[El([[[nF+1,1],[nF+2,-1]]],...dg([1e-6,0],1)),El([[[nF+1,1]]],...dg(R,1))]}
+  // ---- steady-state initialisation from the phasor solution ----
+  const c0ss={brk:true,fault:null,P:S.P0,Q:S.Q0},I0=C.initCase(S,c0ss),r0=I0.r;
+  const VP=r0.V[1].P,I1=r0.I1,Ig=r0.Ig[1],rho=ej(S.shift);
+  const Ios=mul(I1,rho),VX=yn?mul(add(VP,mul(Zts,I1)),rho):add(mul(VP,rho),mul(Zts,Ios));
+  const IcS=mul([0,Bs],VX),ILs=add(Ios,IcS),Vcv=add(VX,mul(Zfs,ILs)),VF=add(VP,mul(sc(S.Zs1,al),Ig)),VB=add(VP,sc(Ig,Rbr));
+  const VW=yn?VP:VX,Imag=div(VW,[0,Xms]),Yt0=C.loadY(S,abs(VP),1,S.P0,S.Q0);
+  const Tpre=Math.max(0.06,3/p.f0),nPre=Math.round(Tpre/dt),tS=-nPre*dt;
+  const inst=(X,t)=>X[0]*Math.cos(wb*t)-X[1]*Math.sin(wb*t);
+  const setEl=(el,fi,fv,t)=>{for(let k=0;k<el.m;k++){el.i[k]=inst(fi(k),t);el.vb[k]=inst(fv(k),t)}};
+  {const t=tS-dt,neg=z=>sc(z,-1),dV=k=>sub(rotk(VP,k),rotk(VP,(k+1)%3));
+    setEl(eZa,k=>rotk(Ig,k),k=>rotk(sub(S.Vs,VF),k),t);setEl(eZb,k=>rotk(Ig,k),k=>rotk(sub(VF,VB),k),t);
+    ePole.forEach((el,k)=>setEl(el,()=>rotk(Ig,k),()=>rotk(sub(VB,VP),k),t));
+    if(eLR)setEl(eLR,k=>sc(dV(k),Gz/3),dV,t);if(eLL)setEl(eLL,k=>div(dV(k),[0,3/Bz]),dV,t);if(eLC)setEl(eLC,k=>mul(dV(k),[0,-Bz/3]),dV,t);
+    const iT=yn?neg(I1):Ios;setEl(eT,k=>rotk(iT,k),k=>rotk(mul(Zts,iT),k),t);
+    setEl(eM,k=>rotk(Imag,k),k=>rotk(VW,k),t);setEl(eCf,k=>rotk(IcS,k),k=>rotk(VX,k),t);
+    setEl(eCv,k=>rotk(ILs,k),k=>rotk(mul(Zfs,ILs),k),t)}
+  // ---- controller states (BESS pu) ----
+  const cl=(a,b,c)=>[(2*a-b-c)/3,(b-c)/r3],icl=x=>[x[0],-0.5*x[0]+r3/2*x[1],-0.5*x[0]-r3/2*x[1]];
+  const rot=(z,th)=>{const c=Math.cos(th),s=Math.sin(th);return[z[0]*c-z[1]*s,z[0]*s+z[1]*c]};
+  const VXb=VX,Iob=sc(Ios,1/Ib),ILb=sc(ILs,1/Ib),Vcvb=Vcv;
+  const mkSep=(X,t)=>({p:rot(X,wb*t),n:[0,0]});
+  let sepV=mkSep(VXb,tS-dt),sepI=mkSep(Iob,tS-dt),sepP=mkSep(VP,tS-dt);
+  function sepUpd(s,x,w){const er0=x[0]-s.p[0]-s.n[0],er1=x[1]-s.p[1]-s.n[1],kd=ksep*dt,c=Math.cos(w*dt),sn=Math.sin(w*dt);
+    s.p=[c*s.p[0]-sn*s.p[1]+kd*er0,sn*s.p[0]+c*s.p[1]+kd*er1];s.n=[c*s.n[0]+sn*s.n[1]+kd*er0,-sn*s.n[0]+c*s.n[1]+kd*er1]}
+  const ph1=(s,t)=>rot(s.p,-wb*t),ph2=(s,t)=>conj(rot(s.n,wb*t));
+  const gfl=cs.tech==='gfl',aux=I0.aux;let x=[...I0.x];
+  if(cs.tech==='droop'||cs.tech==='vsm')x[0]+=S.shift;else if(cs.tech==='dvoc')x=mul([x[0],x[1]],rho);
+  else{const th=C.ang(VXb),ip=mul(Iob,ej(-th));x=[th,0,ip[0],-ip[1]];aux.P0b=x[2];aux.Q0b=x[3];aux.v0=abs(VXb)}
+  let ioPrev=null,ioD=[0,0],w=1,zcP,zcN=[0,0],zvi=0,vd,trip=false,tLo=0,soc=cs.soc,limited=false;
+  {const t=tS,ew=ej(wb*dt),cmd=sc(mul(mul(Vcvb,ej(wb*t)),add(sub(ew,[1,0]),[adl,0])),1/adl);zcP=sc(sub(cmd,rot(VXb,wb*t)),1/Kic);vd=rot(Vcvb,wb*t)}
+  const vconv=[0,0,0];{const a=icl(vd);for(let k=0;k<3;k++)vconv[k]=a[k]}
+  // explicit injections (computed after a step, used in the next): load remainder at P, saturation current at W
+  const irem=[0,0,0],isat=[0,0,0],lam=[0,0,0],vWp=[0,0,0];
+  {const t=tS-dt,Ir=mul(sub(Yt0,Yfix),VP);for(let k=0;k<3;k++){irem[k]=inst(rotk(Ir,k),t);lam[k]=inst(rotk(mul([0,-1],VW),k),t);vWp[k]=inst(rotk(VW,k),t)}}
+  const pk3=(a,b)=>Math.max(abs(add(a,b)),abs(add(mul(A2,a),mul(A1,b))),abs(add(mul(A1,a),mul(A2,b))));
+  const satI=l=>{const a=Math.abs(l);return a>knee?Math.sign(l)*(a-knee)*(1/Xsat-1/Xm)/kb:0};
+  if(sat)for(let k=0;k<3;k++)isat[k]=satI(lam[k]);
+  // ---- outputs: sliding one-cycle RMS and fundamental DFT ----
+  const Nc=Math.max(8,Math.round(1/(p.f0*dt))),RQ=12,ring=Array.from({length:RQ+2},()=>new Float64Array(Nc)),rs=new Float64Array(RQ+2);
+  const dft=Array.from({length:6},()=>new Float64Array(Nc)),ds=new Float64Array(6);let rp=0;
+  const keys=['va','vb','vc','vab','vbc','vca','v1','v2','f','ia','ib','ic','ipk','p','q','ig','soc','lim','wa','wb','wc','xa','xb','xc','ga','gb','gc'];
+  const ch={t:new Float64Array(N+1)};for(const k of keys)ch[k]=new Float32Array(N+1);
+  const Ibk=SB/(r3*p.kV),kAp=Ibk*Math.SQRT2;
+  // ---- topology ----
+  let poles=[1,1,1],fKey=null,pKey='111',fEls=[],fClr=[],act=[],modeBE=null,beLeft=0,need=true,ipi=0,div_='',lastK=N;const ipol=[0,0,0];
+  function rebuild(be){act=[eZa,eZb,eDa,eDb,...ePole.filter((_,k)=>poles[k]),...fEls,...fClr,...fixed];Y.fill(0);for(let k=0;k<NN;k++)Y[k*NN+k]=GSH;
+    for(const el of act){coef(el,be);const n=el.m;for(let a=0;a<n;a++)for(let b=0;b<n;b++){const g=el.G[a*n+b];if(!g)continue;for(const [n1,c1] of el.rows[a])for(const [n2,c2] of el.rows[b])Y[n1*NN+n2]+=c1*g*c2}}
+    luF()}
+  const nTot=nPre+N*m+1;
+  for(let s=0;s<nTot;s++){const t=tS+s*dt,cond=t<0?c0ss:evState(t);
+    if(cond.brk&&!(poles[0]&&poles[1]&&poles[2])){for(let k=0;k<3;k++)if(!poles[k]){ePole[k].i.fill(0);ePole[k].vb.fill(0)}poles=[1,1,1]}
+    const fk=cond.fault?cond.fault.type+'|'+cond.fault.R+'|'+cond.fault.loc:'-';
+    if(fk!==fKey){if(cond.fault){const a=Math.min(1-1e-4,Math.max(1e-4,cond.fault.loc));if(Math.abs(a-al)>1e-12){al=a;setSplit(al)}}
+      fClr.push(...fEls);fEls=faultEls(cond.fault);fKey=fk;beLeft=2;need=true}
+    const pk_=poles.join('');if(pk_!==pKey){pKey=pk_;beLeft=2;need=true}
+    const be=beLeft>0;if(need||be!==modeBE){rebuild(be);modeBE=be;need=false}
+    // sources
+    for(let k=0;k<3;k++){eZa.e[k]=inst(rotk(S.Vs,k),t);eCv.e[k]=vconv[k]}
+    J.fill(0);
+    for(const el of act){const n=el.m;for(let a=0;a<n;a++){let h=0,q=0;for(let b=0;b<n;b++){h+=el.H1[a*n+b]*el.vb[b]+el.H2[a*n+b]*el.i[b];q+=el.G[a*n+b]*el.e[b]}
+      el.h[a]=h;el.q[a]=q+h;for(const [nd,c] of el.rows[a])J[nd]-=c*el.q[a]}}
+    for(let k=0;k<3;k++){J[nP+k]-=irem[k];J[nW+k]-=isat[k]}
+    luS();
+    if(!(v[0]===v[0])||!isFinite(v[nP])||!isFinite(v[nX])){div_=`Simulation stopped at t = ${t.toFixed(4)} s (numerical blow-up — reduce the EMT timestep).`;lastK=Math.max(0,Math.floor((s-nPre)/m)-1);break}
+    for(const el of act){const n=el.m;for(let a=0;a<n;a++){let s2=el.e[a];for(const [nd,c] of el.rows[a])s2+=c*v[nd];el.vb[a]=s2}
+      for(let a=0;a<n;a++){let s2=el.h[a];for(let b=0;b<n;b++)s2+=el.G[a*n+b]*el.vb[b];el.i[a]=s2}}
+    if(beLeft>0)beLeft--;
+    // breaker poles interrupt at current zero
+    if(!cond.brk)for(let k=0;k<3;k++)if(poles[k]){const ik=ePole[k].i[0];if(ik*ipol[k]<=0||Math.abs(ik)<1e-9){poles[k]=0;need=true}}
+    for(let k=0;k<3;k++)ipol[k]=poles[k]?ePole[k].i[0]:0;
+    // a cleared fault arc extinguishes at its own current zero
+    if(fClr.length){const keep=[];for(const el of fClr){const ik=el.i[0];if(el.ip!==undefined&&(ik*el.ip<=0||Math.abs(ik)<1e-9))need=true;else{el.ip=ik;keep.push(el)}}if(keep.length!==fClr.length){fClr=keep;beLeft=2}}
+    // ---- measurements (BESS pu) ----
+    const vc=cl(v[nX],v[nX+1],v[nX+2]),iL=sc(cl(eCv.i[0],eCv.i[1],eCv.i[2]),1/Ib),ic=sc(cl(eCf.i[0],eCf.i[1],eCf.i[2]),1/Ib),io=sub(iL,ic);
+    const vPab=cl(v[nP],v[nP+1],v[nP+2]),wr=wb*w;
+    sepUpd(sepV,vc,wr);sepUpd(sepI,io,wr);sepUpd(sepP,vPab,wr);
+    if(!ioPrev){ioPrev=rot(Iob,wb*(t-dt));ioD=rot(mul([0,wb],Iob),wb*t)}
+    const Vc1=ph1(sepV,t),Io1=ph1(sepI,t),Io2=ph2(sepI,t),VP1=ph1(sepP,t),VP2=ph2(sepP,t);
+    // ---- outer loops (explicit, one EMT step) ----
+    let iref,Pm=0;
+    if(gfl){const [th,xi,Ip,Iq]=x;let Vq;if(ct.pll==='srf')Vq=rot(vc,-(wb*t+th))[1];else Vq=rot(Vc1,-th)[1];
+      let dw=ct.kp*Vq+xi;const satp=Math.abs(dw)>0.2;dw=Math.min(0.2,Math.max(-0.2,dw));w=1+dw;
+      const vv=abs(Vc1),fr=vv<ct.Vdb;let iq=aux.Q0b+(fr?ct.Kfrt*(1-vv):0),ip=aux.P0b*aux.v0/Math.max(vv,0.05);
+      iq=Math.min(cs.imax,Math.max(-cs.imax,iq));const ipm=Math.sqrt(Math.max(0,cs.imax*cs.imax-iq*iq));ip=Math.min(ipm,Math.max(-ipm,ip));
+      const Tc=Math.max(ct.Tc,dt);x[0]=th+wb*dw*dt;x[1]=xi+(satp&&Math.sign(Vq)===Math.sign(dw)?0:ct.ki*Vq*dt);
+      x[2]=Ip+(trip?-Ip:ip-Ip)/Tc*dt;x[3]=Iq+(trip?-Iq:iq-Iq)/Tc*dt;limited=fr;
+      iref=add(rot([x[2],-x[3]],wb*t+x[0]),ic);Pm=0;
+      if(t>=0&&!trip){const fz=w*p.f0;if(fz<ct.fLo||fz>ct.fHi||vv<ct.vTrip){tLo+=dt;if(tLo>=ct.tTrip-1e-12){trip=true;warn.push(`grid-following inverter tripped at ${t.toFixed(3)} s (${fz<ct.fLo||fz>ct.fHi?'frequency':'undervoltage'} protection)`)}}else tLo=0}}
+    else{const Sm=mul(add(vc,mul(Zv,io)),conj(io)),ioN=rot(io,-wb*t);let E;
+      if(cs.tech==='droop'){w=1+ct.mp/100*(aux.P0-x[1]);const Em=Math.min(ct.Emax,Math.max(ct.Emin,aux.V0+ct.nq/100*(aux.Q0-x[2])));E=sc(ej(x[0]),Em);
+        const Tf=Math.max(ct.Tf,dt);x[0]+=wb*(w-1)*dt;x[1]+=(Sm[0]-x[1])/Tf*dt;x[2]+=(Sm[1]-x[2])/Tf*dt}
+      else if(cs.tech==='vsm'){w=x[1];const Em=Math.min(ct.Emax,Math.max(ct.Emin,aux.V0+ct.nq/100*(aux.Q0-x[2])));E=sc(ej(x[0]),Em);
+        x[0]+=wb*(x[1]-1)*dt;x[1]+=(aux.P0+(1-x[1])*100/ct.R-Sm[0]-ct.D*(x[1]-1))/(2*ct.H)*dt;x[2]+=(Sm[1]-x[2])/Math.max(ct.Tq,dt)*dt}
+      else{const e=[x[0],x[1]],V2=aux.V0*aux.V0,k=ej(ct.kappa*Math.PI/180),ee=e[0]*e[0]+e[1]*e[1];
+        const t1=sub(sc(mul([aux.P0,-aux.Q0],e),1/V2),ioN),de=add(sc(mul(k,t1),ct.eta),sc(e,ct.eta*ct.alpha*(V2-ee)/V2));
+        w=1+((de[1]*e[0]-de[0]*e[1])/Math.max(ee,1e-6))/wb;const mg=Math.sqrt(ee);E=mg>ct.Emax?sc(e,ct.Emax/mg):e;x[0]+=de[0]*dt;x[1]+=de[1]*dt}
+      Pm=Sm[0];
+      // current limiting: an adaptive virtual impedance driven by an integral law on the estimated peak phase current
+      // (rate normalised so the response time does not depend on how far the impedance has grown), backed by an
+      // instantaneous clamp on the current reference at 1.1 × the limit.
+      //   current-reference saturation -> the whole source impedance (virtual + transformer) is scaled, so the limited
+      //   current keeps the angle of (E - V)/Zg as in the RMS model;  adaptive virtual impedance -> Zx at X/R = XRvi
+      const imag=pk3(Io1,Io2),lz=(imag-cs.imax)/cs.imax*Kz*dt;
+      if(cs.climit==='vi')zvi=Math.min(20,Math.max(0,zvi+lz*(abs(Zv)+zvi)));else zvi=Math.min(20,Math.max(0,zvi+lz*(1+zvi)*abs(Zv)/abs(ZvT)));
+      const Zt_=cs.climit==='vi'?add(Zv,sc(dirvi,zvi)):add(Zv,sc(ZvT,zvi)),eW=wb*t,absorb=cs.neg!=='open';
+      // virtual impedance on the instantaneous output current (exact for both sequences): R·i + (X/ωb)·di/dt
+      const dio=sc(sub(io,ioPrev),1/dt);ioD=add(ioD,sc(sub(dio,ioD),Math.min(1,dt/5e-4)));
+      let Eab=rot(E,eW);if(!absorb)Eab=add(Eab,sepV.n);           // suppress I2: internal voltage follows the negative-sequence voltage
+      const vref=sub(Eab,add(sc(io,Zt_[0]),sc(ioD,Zt_[1]/wb))),ev=sub(vref,vc);
+      const vrP=sub(rot(E,eW),mul(Zt_,rot(Io1,eW))),vrN=absorb?sc(mul(conj(Zt_),sepI.n),-1):sepV.n,icf=mul([0,Bf*w],sub(vrP,vrN));
+      iref=add(add(io,icf),sc(ev,Kpv));limited=zvi>1e-3;
+      {const mg=abs(iref),lim2=cs.imax*1.1+abs(icf);if(mg>lim2){iref=sc(iref,lim2/mg);limited=true}}}
+    if(gfl){const mg=abs(iref);if(mg>cs.imax)iref=sc(iref,cs.imax/mg)}
+    ioPrev=io;
+    // inner current loop (proportional + resonant on both sequences), converter delay
+    {const er=sub(iref,iL);let cmd=add(add(vc,sc(er,Kpc)),sc(add(zcP,zcN),Kic));const mg=abs(cmd);if(mg>Vcmax)cmd=sc(cmd,Vcmax/mg);
+      const cP=Math.cos(wr*dt),sP=Math.sin(wr*dt);zcP=[cP*zcP[0]-sP*zcP[1]+er[0]*dt,sP*zcP[0]+cP*zcP[1]+er[1]*dt];zcN=[cP*zcN[0]+sP*zcN[1]+er[0]*dt,-sP*zcN[0]+cP*zcN[1]+er[1]*dt];
+      vd=add(vd,sc(sub(cmd,vd),adl));const a=icl(vd);for(let k=0;k<3;k++)vconv[k]=a[k]}
+    // load remainder (positive and negative sequence) for the next step
+    {const Yt=C.loadY(S,abs(VP1),w,cond.P,cond.Q),Ir1=mul(sub(Yt,Yfix),VP1),Ir2=mul(sub([cond.P,-cond.Q],Yfix),VP2),t1=t+dt;
+      const a=icl(add(rot(Ir1,wb*t1),conj(rot(Ir2,wb*t1))));for(let k=0;k<3;k++)irem[k]=a[k]}
+    // transformer flux and saturation current
+    for(let k=0;k<3;k++){const vw=v[nW+k];lam[k]+=wb*dt*(vw+vWp[k])/2;vWp[k]=vw;isat[k]=sat?satI(lam[k]):0}
+    // ---- output accumulators ----
+    const va=v[nP],vb=v[nP+1],vcc=v[nP+2],ioA=icl(io),gI=eZb.i;
+    let iTP=[0,0,0];{for(let a=0;a<3;a++)for(const [nd,c] of eT.rows[a])if(nd>=nP&&nd<nP+3)iTP[nd-nP]-=c*eT.i[a];
+      if(yn)for(let k=0;k<3;k++)iTP[k]-=eM.i[k]+isat[k]}
+    const pI=2/3*(va*iTP[0]+vb*iTP[1]+vcc*iTP[2]),qI=2/3/r3*((vb-vcc)*iTP[0]+(vcc-va)*iTP[1]+(va-vb)*iTP[2]);
+    const sqv=[va*va,vb*vb,vcc*vcc,(va-vb)**2/3,(vb-vcc)**2/3,(vcc-va)**2/3,ioA[0]**2,ioA[1]**2,ioA[2]**2,gI[0]**2,gI[1]**2,gI[2]**2,pI,qI];
+    for(let r=0;r<RQ+2;r++){rs[r]+=sqv[r]-ring[r][rp];ring[r][rp]=sqv[r]}
+    {const c=Math.cos(wb*t),s_=-Math.sin(wb*t),xs=[va*c,va*s_,vb*c,vb*s_,vcc*c,vcc*s_];for(let r=0;r<6;r++){ds[r]+=xs[r]-dft[r][rp];dft[r][rp]=xs[r]}}
+    rp=(rp+1)%Nc;
+    if(t>=0){for(let k=0;k<3;k++){const a=Math.abs(ioA[k]);if(a>ipi)ipi=a}soc-=100*(pI*SB/cs.mva)*cs.mva/(cs.mwh*3600)*dt}
+    if(s>=nPre&&(s-nPre)%m===0){const kk=(s-nPre)/m,rm=r=>Math.sqrt(Math.max(0,rs[r])/Nc*2);
+      ch.t[kk]=kk*dto;ch.va[kk]=rm(0);ch.vb[kk]=rm(1);ch.vc[kk]=rm(2);ch.vab[kk]=rm(3);ch.vbc[kk]=rm(4);ch.vca[kk]=rm(5);
+      const g=2/Nc,Xa=[ds[0]*g,ds[1]*g],Xb=[ds[2]*g,ds[3]*g],Xc=[ds[4]*g,ds[5]*g];
+      ch.v1[kk]=abs(add(add(Xa,mul(A1,Xb)),mul(A2,Xc)))/3;ch.v2[kk]=abs(add(add(Xa,mul(A2,Xb)),mul(A1,Xc)))/3;
+      ch.f[kk]=w*p.f0;ch.ia[kk]=rm(6);ch.ib[kk]=rm(7);ch.ic[kk]=rm(8);ch.ipk[kk]=Math.max(ch.ia[kk],ch.ib[kk],ch.ic[kk]);
+      ch.p[kk]=rs[12]/Nc*SB;ch.q[kk]=rs[13]/Nc*SB;ch.ig[kk]=Math.max(rm(9),rm(10),rm(11))*Ibk;ch.soc[kk]=soc;ch.lim[kk]=limited?1:0;
+      ch.wa[kk]=va;ch.wb[kk]=vb;ch.wc[kk]=vcc;ch.xa[kk]=ioA[0];ch.xb[kk]=ioA[1];ch.xc[kk]=ioA[2];ch.ga[kk]=gI[0]*kAp;ch.gb[kk]=gI[1]*kAp;ch.gc[kk]=gI[2]*kAp}}
+  if(lastK<N)for(const key in ch)ch[key]=ch[key].subarray(0,Math.max(lastK+1,1));
+  if(soc<=0)warn.push('battery state of charge reached 0 %');
+  if(dt>1e-4)warn.push('EMT timestep above 0.1 ms: inner control loops may be inaccurate');
+  return{ch,n:Math.max(Math.min(lastK,N)+1,1),dt:dto,warn,diverged:div_,ipi,emt:true}}
+
+// ---------- parameter spec ----------
+const MCOL=['#338ced','#e76624','#00a888','#d28e05','#e24d8b','#0aac23','#9887ef','#eb6263'],MPRINT=['#257de0','#f47230','#00a88a','#c98a00','#e0548d','#008a17','#6a4ce2','#e23b3c'];
+const PHCOL=['#eb6263','#d28e05','#338ced','#9887ef','#00a888'],PHPRINT=['#d93a3a','#b07800','#1f6fd0','#6a4ce2','#00957a'];
+const TABS=[['proj','Project info'],['grid','Grid'],['bess','BESS'],['ctl','Inverter controls'],['load','Customer load'],['ev','Events']],ALLTABS=[...TABS,['out','Outputs']];
+const SIM=[['solver','Solver','',['rms','RMS phasor','emt','EMT (electromagnetic transient)']],['tEnd','Duration','s',2],['dt','RMS timestep','s',0.0005],['method','RMS integrator','',['rk4','RK4','heun','Heun (RK2)','euler','Forward Euler']],['dtE','EMT timestep','s',0.00002],['dtO','EMT output interval','s',0.0001]];
+const SPEC=[
+ {tab:'grid',g:'Utility source',items:[['kV','Nominal voltage (L-L)','kV',13.8],['f0','Nominal frequency','Hz',60],['Isc','Available fault current (3-phase)','kA',10],['XR','X/R ratio','',8],['Vs','Source voltage','pu',1],
+   ['_scc','Short-circuit level (derived)','MVA',null],['_zs','Source impedance Z1 (derived)','Ω',null]]},
+ {tab:'grid',g:'Zero sequence',items:[['X0X1','X0 / X1','',2],['R0X0','R0 / X0','',0.2],['_slg','Single line-to-ground fault current (derived)','kA',null]],
+   note:'<p class="note">The fault location on the Events tab is a percentage of this source impedance measured from the customer bus (POI): 0 % is at the POI, 100 % is at the source.</p>'},
+ {tab:'bess',g:'Transformer and inverter output impedance',items:[['xfmr','Transformer connection (POI / inverter)','',['YNd','YNd — grounded wye at POI','Dyn','Dyn — delta at POI']],['Zt','Transformer impedance','pu',0.06],['XRt','Transformer X/R','',10],
+   ['Zv','Inverter output (virtual) impedance','pu',0.05],['XRv','Output impedance X/R','',5],['XRvi','Current-limiting virtual impedance X/R','',5]],
+   note:'<p class="note">Impedances are per unit on each case’s BESS MVA rating. A YNd transformer is a zero-sequence source at the POI; zero-sequence current circulates in its delta and never reaches the inverter.</p>'},
+ {tab:'bess',g:'Pre-fault dispatch (all cases)',items:[['Pb','BESS active power output','MW',1],['Qb','BESS reactive power output','Mvar',0]]},
+ {tab:'bess',g:'EMT model — inverter filter and inner loops',items:[['em_Lf','Filter inductor reactance','pu',0.15],['em_XRf','Filter inductor X/R','',30],['em_Bf','Filter capacitor susceptance','pu',0.05],['em_Td','Converter (PWM) delay','s',0.0001],
+   ['em_fcc','Current loop bandwidth','Hz',300],['em_Kpv','Capacitor voltage loop gain','pu/pu',0.4],['em_fsep','Sequence separator bandwidth','Hz',40],['em_Kz','Current-limit virtual impedance rate','1/s',300]],
+   note:'<p class="note">Used by the EMT solver only. The inverter is an average-value model: a controlled voltage source behind an LC filter with a proportional-resonant current loop (both sequences) and a capacitor voltage loop that tracks the internal voltage behind the virtual impedance. In EMT the current limit acts through a fast adaptive virtual impedance (scaling the source impedance for saturation, adding Z<sub>x</sub> for the virtual-impedance method) with an instantaneous clamp at 1.1 × the limit, so the first cycles of a fault can exceed the limit.</p>'},
+ {tab:'bess',g:'EMT model — transformer magnetising',items:[['em_Xm','Magnetising reactance','pu',500],['em_sat','Core saturation','',['on','On','off','Off']],['em_knee','Saturation knee flux','pu',1.15],['em_Xsat','Saturated (air-core) reactance','pu',0.3]],
+   note:'<p class="note">Used by the EMT solver only. Magnetising branch on the grounded-wye winding, per unit of the BESS rating; with saturation on, flux above the knee draws current through the air-core reactance (voltage-recovery inrush).</p>'},
+ {tab:'ctl',g:'Droop grid-forming',items:[['dr_mp','P–f droop','%',2],['dr_nq','Q–V droop','%',5],['dr_Tf','Power measurement filter','s',0.02],['dr_Emax','Internal voltage maximum','pu',1.2],['dr_Emin','Internal voltage minimum','pu',0.6]]},
+ {tab:'ctl',g:'Virtual synchronous machine (VSM)',items:[['vs_H','Inertia constant H','s',2],['vs_D','Damping D','pu',20],['vs_R','P–f droop','%',2],['vs_nq','Q–V droop','%',5],['vs_Tq','Q measurement filter','s',0.02],['vs_Emax','Internal voltage maximum','pu',1.2],['vs_Emin','Internal voltage minimum','pu',0.6]]},
+ {tab:'ctl',g:'Dispatchable virtual oscillator (dVOC)',items:[['dv_eta','Synchronisation gain η','rad/s',7.54],['dv_alpha','Voltage gain α','',10],['dv_kappa','Rotation angle κ','deg',90],['dv_Emax','Voltage maximum','pu',1.2]],
+   note:'<p class="note">η ≈ P–f droop × 2πf₀ (7.54 ≈ 2 % at 60 Hz); Q–V droop ≈ 1 / (2α) (α = 10 ≈ 5 %). κ = 90° suits inductive networks.</p>'},
+ {tab:'ctl',g:'Grid-following baseline (PLL)',items:[['gf_kp','PLL proportional gain','pu/pu',0.35],['gf_ki','PLL integral gain','1/s',23.5],['gf_Tc','Current control lag','s',0.01],['gf_Kfrt','FRT reactive current gain K','pu/pu',2],['gf_Vdb','FRT entry voltage','pu',0.9],['gf_fLo','Trip: underfrequency','Hz',57],['gf_fHi','Trip: overfrequency','Hz',61.8],['gf_vTrip','Trip: undervoltage','pu',0.45],['gf_tTrip','Trip delay','s',0.16],['gf_pll','PLL input (EMT only)','',['dsogi','Positive sequence (DSOGI)','srf','Raw voltage (SRF)']]],
+   note:'<p class="note">Below the FRT entry voltage the grid-following inverter injects extra reactive current K × (1 − V), with reactive priority within its current limit. It cannot form voltage, so in an island it drifts until its frequency or voltage protection trips it (IEEE 1547-style settings).</p>'},
+ {tab:'load',g:'Customer load',items:[['PL','Active power','MW',3],['QL','Reactive power','Mvar',1],['zp','P: constant Z share','',0.4],['ip','P: constant I share','',0.2],['pp','P: constant P share','',0.4],
+   ['zq','Q: constant Z share','',0.6],['iq','Q: constant I share','',0.2],['pq','Q: constant P share','',0.2],['Kpf','P frequency sensitivity','pu/pu',1],['Kqf','Q frequency sensitivity','pu/pu',1],['Vlow','V-low threshold','pu',0.7]],
+   note:'<p class="note">ZIP shares are normalised to sum to 1 and apply to the positive sequence. In the negative sequence the load is its nominal impedance; it has no zero-sequence path (three-wire or delta connected).</p>'},
+ {tab:'load',g:'Customer voltage criterion',items:[['vmeas','Customer voltage measured','',['ln','Line-to-neutral','ll','Line-to-line']],['crit','Ride-through curve','',['itic','ITIC (CBEMA)','semi','SEMI F47','thr','Fixed band']],['vLo','Fixed band minimum','pu',0.9],['vHi','Fixed band maximum','pu',1.1]],
+   note:'<p class="note">Each case passes if the worst customer phase voltage stays inside the chosen curve for the whole run. ITIC: below 70 % ≤ 20 ms, below 80 % ≤ 0.5 s, below 90 % ≤ 10 s; above 140 % ≤ 1 ms, above 120 % ≤ 3 ms, above 110 % ≤ 0.5 s. SEMI F47: below 50 % ≤ 20 ms, below 70 % ≤ 0.2 s, below 80 % ≤ 0.5 s, below 90 % ≤ 1 s (no overvoltage limit).</p>'},
+];
+const FT={'3ph':'Three-phase','slg':'Single line-to-ground (A-G)','ll':'Line-to-line (B-C)','llg':'Double line-to-ground (B-C-G)'},FTS={'3ph':'3-ph','slg':'SLG','ll':'LL','llg':'LLG'};
+const EVTYPES={
+ fault:{n:'Grid fault',v:['R<sub>f</sub> (Ω)','Location (% from POI)','Duration s (0 = stays)']},
+ brkOpen:{n:'Utility breaker opens (island)',v:['—','—','—']},
+ brkClose:{n:'Utility breaker closes',v:['—','—','—']},
+ load:{n:'Customer load step',v:['ΔP (MW)','ΔQ (Mvar)','Duration s (0 = stays)']},
+};
+const SCEN={
+ slg:{n:'Ride-through: SLG fault, 6 cycles',ev:[{t:0.5,type:'fault',ft:'slg',a:0.5,b:50,d:0.1}]},
+ tph:{n:'Ride-through: 3-phase fault, 6 cycles',ev:[{t:0.5,type:'fault',ft:'3ph',a:0.5,b:50,d:0.1}]},
+ ll:{n:'Ride-through: line-to-line fault, 6 cycles',ev:[{t:0.5,type:'fault',ft:'ll',a:0.5,b:50,d:0.1}]},
+ isl:{n:'Islanding: 3-phase fault, breaker opens at 5 cycles',ev:[{t:0.5,type:'fault',ft:'3ph',a:0.5,b:50,d:0},{t:0.5833,type:'brkOpen',a:0,b:0,d:0}]},
+ rcl:{n:'Island, then reclose at 1.5 s',ev:[{t:0.5,type:'fault',ft:'3ph',a:0.5,b:50,d:0.2},{t:0.5833,type:'brkOpen',a:0,b:0,d:0},{t:1.5,type:'brkClose',a:0,b:0,d:0}]},
+};
+let events=SCEN.slg.ev.map(e=>({...e}));
+const TECHN={droop:'GFM droop',vsm:'GFM VSM',dvoc:'GFM dVOC',gfl:'GFL (PLL)'};
+const CDEF={name:'Case',tech:'droop',mva:5,mwh:10,soc:50,imax:1.2,climit:'sat',neg:'absorb',id:''};
+function sanitizeCase(o,i){const c={...CDEF,name:'Case '+(i+1)};if(o&&typeof o==='object')for(const k in CDEF){if(!(k in o))continue;const d=CDEF[k],v=o[k];if(typeof d==='number'){const n=Number(v);if(isFinite(n))c[k]=n}else c[k]=String(v)}
+  if(!TECHN[c.tech])c.tech='droop';if(!['sat','vi'].includes(c.climit))c.climit='sat';if(!['absorb','open'].includes(c.neg))c.neg='absorb';
+  c.mva=Math.max(0.01,c.mva);c.mwh=Math.max(0.001,c.mwh);c.imax=Math.max(0.1,c.imax);if(!/^c[A-Za-z0-9]{3,20}$/.test(c.id))c.id='c'+Math.random().toString(36).slice(2,10);return c}
+var cases=[{name:'GFM droop 5 MVA',tech:'droop',mva:5},{name:'GFM VSM 5 MVA',tech:'vsm',mva:5},{name:'GFM dVOC 5 MVA',tech:'dvoc',mva:5},{name:'GFL 5 MVA',tech:'gfl',mva:5},{name:'GFM droop 2 MVA',tech:'droop',mva:2,mwh:4}].map(sanitizeCase);
+const CF=[['tech','Technology','',Object.entries(TECHN)],['mva','Inverter rating','MVA'],['mwh','Battery energy','MWh'],['soc','Initial state of charge','%'],['imax','Current limit','pu of rating'],
+  ['climit','Current limiting (grid-forming)','',[['sat','Current-reference saturation'],['vi','Adaptive virtual impedance']]],['neg','Negative sequence (grid-forming)','',[['absorb','Balanced voltage (absorbs I₂)'],['open','Suppress I₂']]]];
+
+// ---------- build controls ----------
+const aside=document.getElementById('params');
+const field=([id,lab,u,def])=>{
+  const L=`<label for="p_${id}">${lab}${u?` <small>${u}</small>`:''}</label>`;
+  if(Array.isArray(def)){let o='';for(let i=0;i<def.length;i+=2)o+=`<option value="${def[i]}">${def[i+1]}</option>`;return L+`<select id="p_${id}">${o}</select>`}
+  if(def===null)return L+`<output id="p_${id}" class="num" style="text-align:right"></output>`;
+  return L+`<input id="p_${id}" type="number" step="any" inputmode="decimal" value="${def}">`};
+const PJ=[['name','Project name'],['client','Client number'],['task','Task number'],['doc','Document number'],['rev','Revision']];
+const projHTML=`<div><h4>Project details</h4><div class="grid">${PJ.map(([k,l])=>`<label for="pj_${k}">${l}</label><input id="pj_${k}" data-pj="${k}" type="text" class="txt" autocomplete="off">`).join('')}</div>
+ <p class="note">Default file name</p><p class="fname" id="fname"></p></div>
+ <div><h4>Project file</h4><p class="note">Saves the project details and every grid, BESS case, inverter control, customer load and event setting.</p>
+ <div class="grid"><label for="cfgFmt">File format</label><select id="cfgFmt"><option value="json">JSON (.json)</option><option value="csv">CSV (.csv)</option></select></div>
+ <div class="bar"><button id="cfgExport" class="run">Save project file</button><label class="btn" for="cfgImport">Open project file…</label><input type="file" id="cfgImport" accept=".json,.csv,application/json,text/csv" hidden></div>
+ <h4>Report</h4><div class="bar"><button id="pdfBtn2">Export results to PDF</button></div><p class="note" id="fileMsg" role="status"></p></div>`;
+const sldHTML=`<div class="sld"><svg viewBox="0 0 900 190" role="img" aria-label="One-line diagram: utility source, grid impedance with fault point, utility breaker, customer bus with BESS and load">
+ <g fill="none" stroke="currentColor" stroke-width="2" style="color:var(--muted)">
+  <circle cx="60" cy="80" r="26"/><path d="M44 80 q8 -14 16 0 t16 0"/><path d="M86 80 H150"/><rect x="150" y="66" width="150" height="28" rx="4"/><path d="M300 80 H360"/><rect x="360" y="66" width="150" height="28" rx="4"/><path d="M510 80 H560"/>
+  <rect x="560" y="66" width="28" height="28"/><path d="M588 80 H640"/><path d="M640 30 V150" stroke-width="5" style="color:var(--ink)"/>
+  <path d="M640 55 H700"/><circle cx="716" cy="55" r="16"/><circle cx="736" cy="55" r="16"/><path d="M752 55 H790"/><rect x="790" y="35" width="70" height="40" rx="4"/>
+  <path d="M640 120 H760"/><path d="M760 120 l-12 -10 v20 z" fill="currentColor"/></g>
+ <path d="M330 40 l-12 26 h14 l-12 26" fill="none" stroke="var(--bad)" stroke-width="3"/>
+ <text x="60" y="130" text-anchor="middle">Utility source</text><text x="60" y="148" text-anchor="middle" class="m">V, fault current, X/R</text>
+ <text x="225" y="58" text-anchor="middle" class="m">(1 − location) × Z</text><text x="435" y="58" text-anchor="middle" class="m">location × Z</text>
+ <text x="330" y="118" text-anchor="middle">Fault</text><text x="330" y="136" text-anchor="middle" class="m">3-ph, SLG, LL, LLG</text>
+ <text x="574" y="118" text-anchor="middle" class="m">breaker</text><text x="640" y="172" text-anchor="middle">Customer bus (POI)</text>
+ <text x="825" y="60" text-anchor="middle">BESS</text><text x="736" y="92" text-anchor="middle" class="m">transformer</text><text x="790" y="125">Customer load</text></svg></div>`;
+const caseHTML=`<div id="caseBox"><h4>Battery cases to compare</h4><p class="note">Every case runs against the same grid, load and events. Change the inverter technology, rating, current limit or limiting method to compare how well each holds the customer voltage. Up to 8 cases.</p>
+ <div class="bar" style="padding:4px 0 10px"><button id="addCase" class="run">Add case</button></div><div class="mcards" id="caseCards"></div></div>`;
+const SIMMODE={dt:'rms',method:'rms',dtE:'emt',dtO:'emt'};
+document.getElementById("simBox").innerHTML=SIM.map(it=>`<div${SIMMODE[it[0]]?` data-sm="${SIMMODE[it[0]]}"`:''}>${field(it)}</div>`).join('');
+function updSolverUI(){const m=document.getElementById('p_solver').value;document.querySelectorAll('#simBox [data-sm]').forEach(d=>d.hidden=d.dataset.sm!==m)}
+document.getElementById('p_solver').addEventListener('change',updSolverUI);
+document.getElementById("tabbar").innerHTML=ALLTABS.map(([k,n])=>`<button role="tab" id="t_${k}" aria-controls="tp_${k}" aria-selected="false" tabindex="-1">${n}</button>`).join('');
+aside.innerHTML=TABS.map(([k])=>`<div class="tabpanel" role="tabpanel" id="tp_${k}" aria-labelledby="t_${k}" hidden><div class="cols">${k==='proj'?projHTML:''}${k==='bess'?caseHTML:''}${k==='grid'?sldHTML:''}${SPEC.filter(s=>s.tab===k).map(s=>`<div><h4>${s.g}</h4><div class="grid">${s.items.map(field).join('')}</div>${s.note||''}</div>`).join('')}
+ ${k==='ev'?`<div class="evcol"><h4>Events</h4><div class="grid"><label for="scen">Load a scenario</label><select id="scen"><option value="">Choose…</option>${Object.entries(SCEN).map(([k,v])=>`<option value="${k}">${v.n}</option>`).join('')}</select></div><div id="evs"></div><div class="bar" style="padding:8px 0"><button id="addEv">Add event</button></div></div>`:''}</div></div>`).join('');
+const tabBtns=[...document.getElementById("tabbar").querySelectorAll('[role=tab]')];
+function selTab(k,focus){tabBtns.forEach(b=>{const on=b.id==='t_'+k;b.setAttribute('aria-selected',on);b.tabIndex=on?0:-1;document.getElementById('tp_'+b.id.slice(2)).hidden=!on;if(on&&focus)b.focus()});aside.hidden=k==='out';try{localStorage.setItem('bess-frt-tab',k)}catch(e){}}
+tabBtns.forEach((b,i)=>{b.onclick=()=>selTab(b.id.slice(2));b.onkeydown=e=>{const d=e.key==='ArrowRight'?1:e.key==='ArrowLeft'?-1:0;if(d){e.preventDefault();selTab(tabBtns[(i+d+tabBtns.length)%tabBtns.length].id.slice(2),true)}}});
+{let k='out';try{const s=localStorage.getItem('bess-frt-tab');if(s&&ALLTABS.some(t=>t[0]===s))k=s}catch(e){}selTab(k)}
+
+const $=id=>document.getElementById(id);
+const esc0=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+function renderEvents(){
+  $('evs').innerHTML=events.map((e,i)=>{const T=EVTYPES[e.type];return `<div class="ev" data-i="${i}">
+   <input aria-label="Event time (s)" title="Time (s)" data-k="t" type="number" step="any" value="${e.t}">
+   <select aria-label="Event type" data-k="type">${Object.entries(EVTYPES).map(([k,v])=>`<option value="${k}" ${k===e.type?'selected':''}>${v.n}</option>`).join('')}</select>
+   <button aria-label="Remove event" data-rm="${i}">×</button>
+   ${e.type==='fault'?`<div class="vals mvals"><label><span>Fault type</span><select data-k="ft">${Object.entries(FT).map(([k,v])=>`<option value="${k}" ${k===e.ft?'selected':''}>${v}</option>`).join('')}</select></label></div>`:''}
+   <div class="vals">${['a','b','d'].map((k,j)=>`<label><span>${T.v[j]}</span><input data-k="${k}" type="number" step="any" value="${e[k]}" ${T.v[j]==='—'?'disabled':''}></label>`).join('')}</div></div>`}).join('')||'<p class="note">No events — the run holds the pre-fault steady state.</p>';
+}
+renderEvents();
+$('evs').addEventListener('input',ev=>{const r=ev.target.closest('.ev');if(!r)return;const e=events[+r.dataset.i],k=ev.target.dataset.k;
+  e[k]=k==='type'||k==='ft'?ev.target.value:parseFloat(ev.target.value)||0;if(k==='type'){if(e.type==='fault'&&!e.ft){e.ft='slg';e.b=e.b||50}renderEvents()}sched()});
+$('evs').addEventListener('click',ev=>{const i=ev.target.dataset.rm;if(i!==undefined){events.splice(+i,1);renderEvents();sched()}});
+$('addEv').onclick=()=>{const last=events.length?events[events.length-1].t:0;events.push({t:+(last+0.5).toFixed(3),type:'load',a:0.5,b:0.2,d:0});renderEvents();sched()};
+$('scen').onchange=e=>{const S=SCEN[e.target.value];if(!S)return;events=S.ev.map(x=>({...x}));renderEvents();e.target.value='';sched()};
+// ---- cases ----
+const cid=j=>'case'+j;
+function renderCases(){$('caseCards').innerHTML=cases.map((c,j)=>`<div class="mcard" data-j="${j}">
+  <div class="mhead"><i style="background:${MCOL[j%8]}"></i><input class="mname" data-c="name" value="${esc0(c.name)}" aria-label="Case name"><button data-cact="dup" aria-label="Duplicate case">Copy</button><button data-cact="del" aria-label="Delete case">×</button></div>
+  <div class="grid">${CF.map(([k,l,u,opts])=>`<label for="c${j}_${k}">${l}${u?` <small>${u}</small>`:''}</label>${opts?`<select id="c${j}_${k}" data-c="${k}">${opts.map(([v,t])=>`<option value="${v}" ${c[k]===v?'selected':''}>${t}</option>`).join('')}</select>`:`<input id="c${j}_${k}" type="number" step="any" inputmode="decimal" data-c="${k}" value="${c[k]}">`}`).join('')}</div>
+  <p class="note" id="cn${j}">${caseNote(c)}</p></div>`).join('')||'<p class="note">No cases — add one to run the study.</p>';$('addCase').disabled=cases.length>=8}
+function caseNote(c){const kV=parseFloat($('p_kV')?.value)||13.8,ia=c.mva*1000/(Math.sqrt(3)*kV);return `Rated current ${ia.toFixed(0)} A; current limit ${(ia*c.imax).toFixed(0)} A (${(c.mva*c.imax).toFixed(2)} MVA at 1 pu).${c.tech==='gfl'?' Grid-forming limiting options do not apply.':''}`}
+document.addEventListener('input',e=>{const k=e.target.dataset&&e.target.dataset.c,card=e.target.closest&&e.target.closest('.mcard');if(!k||!card||!card.closest('#caseCards'))return;const j=+card.dataset.j,c=cases[j];
+  if(typeof CDEF[k]==='number'){const v=parseFloat(e.target.value);if(!isFinite(v))return;c[k]=v}else c[k]=e.target.value;$('cn'+j).textContent=caseNote(c);sched()});
+document.addEventListener('click',e=>{const a=e.target.dataset&&e.target.dataset.cact;if(!a)return;const j=+e.target.closest('.mcard').dataset.j;
+  if(a==='del')cases.splice(j,1);else if(a==='dup'&&cases.length<8)cases.splice(j+1,0,sanitizeCase({...cases[j],id:'',name:cases[j].name+' (copy)'},j+1));renderCases();sched()});
+$('addCase').onclick=()=>{if(cases.length>=8)return;cases.push(sanitizeCase({name:'Case '+(cases.length+1)},cases.length));renderCases();sched()};
+renderCases();
+
+const ids=[...SIM,...SPEC.flatMap(s=>s.items)].filter(x=>x[3]!==null).map(x=>x[0]);
+function readP(){const p={};for(const id of ids){const el=$('p_'+id);p[id]=el.tagName==='SELECT'?el.value:parseFloat(el.value)}
+  p.ctrl={droop:{mp:p.dr_mp,nq:p.dr_nq,Tf:p.dr_Tf,Emax:p.dr_Emax,Emin:p.dr_Emin},vsm:{H:p.vs_H,D:p.vs_D,R:p.vs_R,nq:p.vs_nq,Tq:p.vs_Tq,Emax:p.vs_Emax,Emin:p.vs_Emin},
+    dvoc:{eta:p.dv_eta,alpha:p.dv_alpha,kappa:p.dv_kappa,Emax:p.dv_Emax},gfl:{kp:p.gf_kp,ki:p.gf_ki,Tc:p.gf_Tc,Kfrt:p.gf_Kfrt,Vdb:p.gf_Vdb,fLo:p.gf_fLo,fHi:p.gf_fHi,vTrip:p.gf_vTrip,tTrip:p.gf_tTrip,pll:p.gf_pll}};return p}
+function writeP(p){for(const k in p){const el=$('p_'+k);if(el&&el.tagName!=='OUTPUT'&&(typeof p[k]!=='object'))el.value=p[k]}}
+function updDerived(){const p=readP(),scc=Math.sqrt(3)*p.kV*p.Isc,zb=p.kV*p.kV/scc;$('p__scc').textContent=isFinite(scc)?scc.toFixed(0):'—';$('p__zs').textContent=isFinite(zb)?zb.toFixed(3):'—';
+  const x1=1/Math.sqrt(1+1/(p.XR*p.XR)),r1=x1/p.XR,X0=x1*p.X0X1,R0=X0*p.R0X0,z=Math.hypot(2*r1+R0,2*x1+X0),islg=3*p.Isc/z;$('p__slg').textContent=isFinite(islg)?islg.toFixed(2):'—';
+  cases.forEach((c,j)=>{const el=$('cn'+j);if(el)el.textContent=caseNote(c)})}
+
+// ---------- units & chart definitions ----------
+let units='phys',R=null,view=null,hoverT=null;
+const uV=()=>units==='phys'?['kV',p=>p.vmeas==='ll'?p.kV:p.kV/Math.sqrt(3)]:['pu',()=>1];
+const CH=[
+ {id:'cv',title:'Customer voltage — worst phase',dyn:'cv',col:MCOL,pcol:MPRINT,s:[],u:uV},
+ {id:'ph',title:'Customer phase voltages',casesel:true,col:PHCOL,pcol:PHPRINT,s:[],u:uV},
+ {id:'wv',title:'Customer voltage waveforms',casesel:true,emt:true,col:PHCOL,pcol:PHPRINT,s:[],u:()=>units==='phys'?['kV instantaneous',p=>(p.vmeas==='ll'?p.kV:p.kV/Math.sqrt(3))*Math.SQRT2]:['pu of peak',()=>1]},
+ {id:'fr',title:'BESS frequency',dyn:'f',col:MCOL,pcol:MPRINT,s:[],u:()=>units==='phys'?['Hz',()=>1]:['pu',p=>1/p.f0]},
+ {id:'ip',title:'BESS current — highest phase',dyn:'ip',col:MCOL,pcol:MPRINT,s:[],u:()=>units==='phys'?['A',()=>1]:['pu of rating',()=>1]},
+ {id:'wi',title:'BESS current waveforms',casesel:true,emt:true,col:PHCOL,pcol:PHPRINT,s:[],u:()=>units==='phys'?['A instantaneous',p=>{const c=R&&R.cases[Math.min(+(cpref('wi').cs||0),R.cases.length-1)];return c?c.mva*1000/(Math.sqrt(3)*p.kV)*Math.SQRT2:1}]:['pu of rated peak',()=>1]},
+ {id:'pw',title:'BESS active power',dyn:'p',col:MCOL,pcol:MPRINT,s:[],u:()=>['MW',()=>1]},
+ {id:'qw',title:'BESS reactive power',dyn:'q',col:MCOL,pcol:MPRINT,s:[],u:()=>['Mvar',()=>1]},
+ {id:'ig',title:'Utility current at POI — highest phase',dyn:'ig',col:MCOL,pcol:MPRINT,s:[],u:()=>['kA',()=>1]},
+ {id:'wg',title:'Utility current waveforms at POI',casesel:true,emt:true,col:PHCOL,pcol:PHPRINT,s:[],u:()=>['kA instantaneous',()=>1]},
+ {id:'soc',title:'Battery state of charge',dyn:'soc',col:MCOL,pcol:MPRINT,s:[],u:()=>['%',()=>1]},
+];
+function setSeries(){if(!R)return;const ll=R.p.vmeas==='ll';
+  const emt=R.mode==='emt';
+  for(const c of CH){const w=$('cw_'+c.id);if(w)w.hidden=!!c.emt&&!emt;if(c.emt&&!emt){c.s=[];$('l_'+c.id).innerHTML='';continue}
+    if(c.casesel){const P=cpref(c.id);let j=Math.min(Math.max(0,+P.cs||0),R.cases.length-1);P.cs=j;
+      const KS={ph:(ll?[['vab','A-B'],['vbc','B-C'],['vca','C-A']]:[['va','A'],['vb','B'],['vc','C']]).concat([['v1','V₁ positive seq.'],['v2','V₂ negative seq.']]),
+        wv:ll?[['wab','A-B'],['wbc','B-C'],['wca','C-A']]:[['wa','A'],['wb','B'],['wc','C']],wi:[['xa','A'],['xb','B'],['xc','C']],wg:[['ga','A'],['gb','B'],['gc','C']]};
+      c.s=KS[c.id].map(([k,l])=>[k+j,l]);c.t0=c.t0||c.title;
+      c.title=(c.id==='ph'&&emt?'Customer phase voltages (one-cycle RMS)':c.t0)+' — '+(R.cases[j]?.name||'');$('csel_'+c.id).innerHTML=`<label>Case <select data-csel="${c.id}" aria-label="Case shown">${R.cases.map((cs,i)=>`<option value="${i}" ${i===j?'selected':''}>${esc0(cs.name)}</option>`).join('')}</select></label>`}
+    else c.s=R.cases.map((cs,j)=>[(c.dyn==='ip'&&units==='phys'?'ipA':c.dyn)+j,cs.name]);
+    $('ct_'+c.id).textContent=c.title;$('l_'+c.id).innerHTML=legHTML(c)}}
+
+// ---- per-chart preferences: hidden series, axis divisions; min/max labels ----
+let CPREF={};try{CPREF=JSON.parse(localStorage.getItem('bess-frt-chartprefs')||'{}')||{}}catch(e){}
+const cpref=id=>{const p=CPREF[id]||(CPREF[id]={});p.nx=+p.nx||0;p.ny=+p.ny||0;p.mn=!!p.mn;p.mx=!!p.mx;if(!Array.isArray(p.hide))p.hide=[];return p};
+const isHid=(c,k)=>cpref(c.id).hide.includes(k);
+const saveCP=()=>{try{localStorage.setItem('bess-frt-chartprefs',JSON.stringify(CPREF))}catch(e){}};
+function divTicks(a,b,n){const st=(b-a)/n;return{a,b,st,ticks:Array.from({length:n+1},(_,i)=>+(a+i*st).toPrecision(12))}}
+function mmDraw(x,c,X,Y,sc,t0,t1,col,font,ink,bg,g,st){const CPm=cpref(c.id);if(!CPm.mn&&!CPm.mx)return;
+  const ev=[...new Set(evList().map(e=>e.t))].filter(t=>t<t1-1e-9).sort((a,b)=>a-b);if(!ev.length)return;
+  const dt=R.dt,n=R.n,fs=parseFloat(font),bh=Math.round(fs*1.4),pad=Math.max(2,fs*0.25),boxes=[];x.font=font;x.textBaseline='middle';x.textAlign='left';
+  // occupancy envelope of every visible trace: per pixel column, the y-span the line covers
+  const W0=Math.floor(g.x0),W1=Math.ceil(g.x1),NC=W1-W0+1,lo=new Float32Array(NC).fill(Infinity),hi=new Float32Array(NC).fill(-Infinity);
+  const i0=Math.max(0,Math.floor(t0/dt)),i1=Math.min(n-1,Math.ceil(t1/dt));
+  for(const [k] of c.s){if(isHid(c,k))continue;const a=R.ch[k];let pc=-1,py=0;
+    for(let i=i0;i<=i1;i++){const cx=Math.round(X(i*dt))-W0,yy=Y(a[i]*sc);if(cx<0||cx>=NC){py=yy;continue}
+      const yA=pc>=0&&Math.abs(cx-pc)<=1?Math.min(yy,py):yy,yB=pc>=0&&Math.abs(cx-pc)<=1?Math.max(yy,py):yy;  // join consecutive points
+      if(yA<lo[cx])lo[cx]=yA;if(yB>hi[cx])hi[cx]=yB;pc=cx;py=yy}}
+  const lw=Math.max(2,fs*0.3);
+  const onData=(bx,by,bw,bhh)=>{for(let cx=Math.max(0,Math.floor(bx-lw)-W0);cx<=Math.min(NC-1,Math.ceil(bx+bw+lw)-W0);cx++)if(hi[cx]>=by-lw&&lo[cx]<=by+bhh+lw)return true;return false};
+  const onBox=(bx,by,bw,bhh)=>boxes.some(B=>bx<B[0]+B[2]+pad&&bx+bw+pad>B[0]&&by<B[1]+B[3]+pad&&by+bhh+pad>B[1]);
+  const inPlot=(bx,by,bw,bhh)=>bx>=g.x0+1&&bx+bw<=g.x1-1&&by>=g.y0+1&&by+bhh<=g.y1-1;
+  const arrow=(px,py,bx,by,bw,bhh)=>{const cx=Math.max(bx,Math.min(bx+bw,px)),cy=Math.max(by,Math.min(by+bhh,py)),dx=px-cx,dy=py-cy,L=Math.hypot(dx,dy);if(L<fs*0.9)return;
+    const ux=dx/L,uy=dy/L,r=Math.max(3,fs*0.3)+1.5,ex=px-ux*r,ey=py-uy*r,ah=Math.max(5,fs*0.45);x.strokeStyle=ink;x.fillStyle=ink;x.lineWidth=Math.max(1,fs/12);
+    x.beginPath();x.moveTo(cx,cy);x.lineTo(ex,ey);x.stroke();x.beginPath();x.moveTo(ex,ey);x.lineTo(ex-ux*ah-uy*ah*0.5,ey-uy*ah+ux*ah*0.5);x.lineTo(ex-ux*ah+uy*ah*0.5,ey-uy*ah-ux*ah*0.5);x.closePath();x.fill()};
+  const place=(px,py,w,up)=>{const ds=[0.6,1.2,2,3,4.5,6.5,9,12].map(m=>m*fs),cands=[];
+    for(const d of ds)for(const side of up?[-1,1]:[1,-1])for(const sh of [0,-0.6,0.6,-1.1,1.1]){const by=side<0?py-d-bh:py+d,bx=px-w/2+sh*w;cands.push([bx,by,d+Math.abs(sh)*w*0.5+(side===(up?-1:1)?0:fs*1.5)])}
+    for(const d of [0.8,2,4].map(m=>m*fs))for(const side of [1,-1]){const bx=side>0?px+d:px-d-w;cands.push([bx,py-bh/2,d+fs])}
+    cands.sort((A,B)=>A[2]-B[2]);let best=null,bs=Infinity;
+    for(const [bx0,by0] of cands){const bx=Math.max(g.x0+2,Math.min(g.x1-w-2,bx0)),by=Math.max(g.y0+2,Math.min(g.y1-bh-2,by0));
+      const s=(onData(bx,by,w,bh)?1000:0)+(onBox(bx,by,w,bh)?100:0)+(inPlot(bx,by,w,bh)?0:10)+Math.hypot(bx+w/2-px,by+bh/2-py)/fs;if(s<bs){bs=s;best=[bx,by]}if(s<20)break}
+    return best};
+  ev.forEach((ta,q)=>{const tb=Math.min(q+1<ev.length?ev[q+1]:t1,t1),wa=Math.max(ta,t0);if(tb<=wa)return;const ia=Math.max(0,Math.round(wa/dt)),ib=Math.min(n-1,Math.round(tb/dt));
+    c.s.forEach(([k],j)=>{if(isHid(c,k))return;const a=R.ch[k];let imn=ia,imx=ia;for(let i=ia;i<=ib;i++){if(a[i]<a[imn])imn=i;if(a[i]>a[imx])imx=i}
+      const flat=imn===imx||Math.abs(a[imx]-a[imn])*sc<Math.abs(st)*1e-3,pts=[];if(CPm.mx)pts.push([imx,true]);if(CPm.mn&&!(flat&&CPm.mx))pts.push([imn,false]);
+      for(const [i,up] of pts){const v=a[i]*sc,px=X(i*dt),py=Y(v);const txt=(up?'max ':'min ')+fmt(v,st/100),w=x.measureText(txt).width+8;
+        const [bx,by]=place(px,py,w,up);boxes.push([bx,by,w,bh]);
+        arrow(px,py,bx,by,w,bh);x.fillStyle=col(j);x.beginPath();x.arc(px,py,Math.max(3,fs*0.3),0,7);x.fill();
+        x.fillStyle=bg;x.fillRect(bx,by,w,bh);x.strokeStyle=col(j);x.lineWidth=1;x.strokeRect(bx+.5,by+.5,w-1,bh-1);x.fillStyle=ink;x.fillText(txt,bx+4,by+bh/2+.5)}})})}
+const COLORS=['--s1','--s2','--s3'];const scol=(c,j)=>c.col?c.col[j%8]:css(COLORS[j]);
+const legHTML=c=>c.s.map((s,j)=>{const sw=`<i style="background:${c.col?c.col[j%8]:'var('+COLORS[j]+')'}"></i>${esc0(s[1]).replace('E_fd','E<sub>fd</sub>').replace('I_fd','I<sub>fd</sub>')}<b data-s="${s[0]}">—</b>`;
+  return c.s.length>1?`<label class="lgi"><input type="checkbox" data-lc="${c.id}" data-lk="${s[0]}" ${isHid(c,s[0])?'':'checked'}>${sw}</label>`:`<span>${sw}</span>`}).join('');
+const DIVOPT=[0,2,3,4,5,6,8,10,12,15,20];
+const divHTML=c=>{const P=cpref(c.id);return `<span class="divs">${c.casesel?`<span class="csel" id="csel_${c.id}"></span>`:''}${[['x','Time divisions','X'],['y','Value divisions','Y']].map(([ax,t,l])=>`<label title="${t}">${l} div <select data-dc="${c.id}" data-ax="${ax}" aria-label="${t}">${DIVOPT.map(v=>`<option value="${v}" ${(ax==='x'?P.nx:P.ny)===v?'selected':''}>${v||'Auto'}</option>`).join('')}</select></label>`).join('')}${[['mx','Max','Label the maximum after each event'],['mn','Min','Label the minimum after each event']].map(([k,l,t])=>`<label class="mmt" title="${t}"><input type="checkbox" data-mm="${c.id}" data-k="${k}" ${P[k]?'checked':''}> ${l}</label>`).join('')}</span>`};
+$('charts').innerHTML=CH.map(c=>`<div class="chart" id="cw_${c.id}"><div class="chead"><h3><span id="ct_${c.id}">${c.title}</span> <span class="hint" id="u_${c.id}"></span></h3>${divHTML(c)}<div class="leg" id="l_${c.id}">${legHTML(c)}</div></div><div class="fig" id="f_${c.id}"><canvas></canvas><canvas></canvas></div></div>`).join('');
+
+const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+function nice(lo,hi,n){const span=hi-lo||Math.abs(hi)||1;const raw=span/n,mag=10**Math.floor(Math.log10(raw)),st=[1,2,2.5,5,10].map(m=>m*mag).find(s=>s>=raw);
+  const a=Math.floor(lo/st)*st,b=Math.ceil(hi/st)*st,ticks=[];for(let v=a;v<=b+st*1e-6;v+=st)ticks.push(+v.toPrecision(12));return{a,b,ticks,st}}
+const fmt=(v,st)=>{const d=Math.max(0,Math.min(6,-Math.floor(Math.log10(st||1))+(st&&String(st).includes('.25')?1:0)));return v.toFixed(d)};
+// ---- event labels on charts ----
+let showEvLab=true;try{if(localStorage.getItem('bess-frt-evlab')==='0')showEvLab=false}catch(e){}
+const sgn=v=>(v>=0?'+':'−')+Math.abs(+v.toFixed(4));
+function evText(e){const d=e.d>0?(e.type==='fault'?' ('+Math.round(e.d*1000)+' ms)':' for '+e.d+' s'):'';
+  switch(e.type){case'fault':return(FTS[e.ft]||'')+' fault, '+e.b+' %'+d;case'brkOpen':return'Breaker opens';case'brkClose':return'Breaker closes';case'load':return'Load step '+sgn(e.a)+' MW'+(e.b?' / '+sgn(e.b)+' Mvar':'')+d}return e.type}
+function evList(){if(!R)return[];return R.evs.map(e=>({t:e.t,text:evText(e)})).sort((a,b)=>a.t-b.t)}
+function evLayout(x,font,X,x0,x1,t0,t1,maxRows){x.font=font;const ends=[],items=[];
+  for(const e of evList()){if(e.t<t0-1e-9||e.t>t1+1e-9)continue;const w=x.measureText(e.text).width+8;let px=X(e.t)+2;if(px+w>x1)px=Math.max(x0,X(e.t)-w-2);
+    let r=0;while(r<ends.length&&px<ends[r]+6)r++;if(r>=maxRows)r=maxRows-1;ends[r]=Math.max(ends[r]??-1e9,px+w);items.push({t:e.t,text:e.text,x:px,w,row:r})}
+  return{items,rows:ends.length}}
+function evDraw(x,L,X,y0,y1,rowH,fs,ink,bg,line,top){for(const it of L.items){const yy=top+it.row*rowH,lx=Math.round(X(it.t))+.5;
+    x.strokeStyle=line;x.setLineDash([3,3]);x.beginPath();x.moveTo(lx,yy+rowH-2);x.lineTo(lx,y1);x.stroke();x.setLineDash([]);
+    x.fillStyle=bg;x.fillRect(it.x,yy,it.w,rowH-3);x.fillStyle=ink;x.textAlign='left';x.textBaseline='middle';x.fillText(it.text,it.x+4,yy+(rowH-3)/2+.5)}}
+const PADL=58,PADR=10,PADT=8,PADB=22;
+function geom(c,fig){const W=fig.clientWidth,H=fig.clientHeight;return{W,H,x0:PADL,x1:W-PADR,y0:PADT,y1:H-PADB}}
+function drawChart(c){
+  const fig=$('f_'+c.id),[base,ov]=fig.querySelectorAll('canvas'),dpr=devicePixelRatio||1,g=geom(c,fig);
+  for(const cv of[base,ov]){cv.width=g.W*dpr;cv.height=g.H*dpr}
+  const ctx=base.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,g.W,g.H);
+  const [uLab,uF]=c.u();$('u_'+c.id).textContent='· '+uLab;
+  if(!R)return;
+  const sc=uF(R.p,R),ch=R.ch,n=R.n,dt=R.dt;const [t0,t1]=view;
+  const i0=Math.max(0,Math.floor(t0/dt)),i1=Math.min(n-1,Math.ceil(t1/dt));
+  let lo=Infinity,hi=-Infinity;for(const [k] of c.s){if(isHid(c,k))continue;const a=ch[k];for(let i=i0;i<=i1;i++){const v=a[i]*sc;if(v<lo)lo=v;if(v>hi)hi=v}}
+  if(!isFinite(lo)){lo=0;hi=1}const pos=lo>=0,mmOn=cpref(c.id).mn||cpref(c.id).mx;const pad=(hi-lo)*(mmOn?0.16:0.08)||Math.abs(hi)*0.02||0.1;lo-=pad;hi+=pad;if(pos&&lo<0)lo=0;
+  let yt=nice(lo,hi,4);lo=yt.a;hi=yt.b;if(pos&&lo<0){lo=0;yt.ticks=yt.ticks.filter(v=>v>=0)}
+  if(c.yv){[lo,hi]=c.yv;yt=nice(lo,hi,4);yt.ticks=yt.ticks.filter(v=>v>=lo-1e-12&&v<=hi+1e-12)}
+  const CP=cpref(c.id);if(CP.ny)yt=divTicks(lo,hi,CP.ny);
+  const X=t=>g.x0+(t-t0)/(t1-t0)*(g.x1-g.x0);const EVF='11px "Red Hat Text",sans-serif',ERH=16;
+  const EL=showEvLab?evLayout(ctx,EVF,X,g.x0,g.x1,t0,t1,4):{items:[],rows:0};const evTop=4;if(EL.rows)g.y0=evTop+EL.rows*ERH+4;{const ex=Math.max(0,g.y0-PADT)+'px';if(fig.style.getPropertyValue('--extra')!==ex)fig.style.setProperty('--extra',ex)}
+  const Y=v=>g.y1-(v-lo)/(hi-lo)*(g.y1-g.y0);
+  c.g={...g,X,Y,lo,hi,sc,t0,t1,st:yt.st};
+  ctx.font=EVF;evDraw(ctx,EL,X,g.y0,g.y1,ERH,11,css('--ink'),css('--panel2'),css('--muted'),evTop);
+  // faults shading & event lines
+  for(const e of R.evs){if(e.t<t0-1e-9&&!(e.d>0&&e.t+e.d>t0))continue;const isF=e.type.startsWith('fault');
+    if(isF&&e.d>0){ctx.fillStyle=css('--fault');const a=X(Math.max(e.t,t0)),b=X(Math.min(e.t+e.d,t1));if(b>a)ctx.fillRect(a,g.y0,Math.max(b-a,1),g.y1-g.y0)}
+    if(e.t>=t0&&e.t<=t1){ctx.strokeStyle=css('--line');ctx.setLineDash([3,3]);ctx.beginPath();ctx.moveTo(X(e.t)+.5,g.y0);ctx.lineTo(X(e.t)+.5,g.y1);ctx.stroke();ctx.setLineDash([])}}
+  ctx.font='12px "Red Hat Mono",monospace';ctx.fillStyle=css('--muted');ctx.strokeStyle='rgba(166,175,216,.14)';ctx.lineWidth=1;
+  ctx.textAlign='right';ctx.textBaseline='middle';
+  for(const v of yt.ticks){const y=Math.round(Y(v))+.5;ctx.beginPath();ctx.moveTo(g.x0,y);ctx.lineTo(g.x1,y);ctx.stroke();ctx.fillText(fmt(v,yt.st),g.x0-6,y)}
+  const xt=CP.nx?divTicks(t0,t1,CP.nx):nice(t0,t1,Math.max(2,Math.floor((g.x1-g.x0)/90)));ctx.textAlign='center';ctx.textBaseline='top';
+  if(CP.nx){ctx.save();ctx.strokeStyle='rgba(166,175,216,.14)';for(const v of xt.ticks){const xx=Math.round(X(v))+.5;ctx.beginPath();ctx.moveTo(xx,g.y0);ctx.lineTo(xx,g.y1);ctx.stroke()}ctx.restore()}
+  const vis=xt.ticks.filter(v=>v>=t0-1e-9&&v<=t1+1e-9&&X(v)>g.x0+14);
+  vis.forEach((v,k)=>{const last=k===vis.length-1;ctx.textAlign=last&&X(v)>g.x1-24?'right':'center';ctx.fillText(fmt(v,xt.st)+(last?' s':''),X(v),g.y1+5)});
+  // traces (min/max per pixel column)
+  ctx.save();ctx.beginPath();ctx.rect(g.x0,g.y0,g.x1-g.x0,g.y1-g.y0);ctx.clip();
+  ctx.lineWidth=2;ctx.lineJoin='round';
+  c.s.forEach(([k],j)=>{if(isHid(c,k))return;const a=ch[k];ctx.strokeStyle=scol(c,j);ctx.beginPath();const px=g.x1-g.x0,cnt=i1-i0;
+    if(cnt<=px*2){for(let i=i0;i<=i1;i++){const xx=X(i*dt),yy=Y(a[i]*sc);i===i0?ctx.moveTo(xx,yy):ctx.lineTo(xx,yy)}}
+    else{for(let p=0;p<px;p++){const s=i0+Math.floor(p*cnt/px),e=i0+Math.floor((p+1)*cnt/px);let mn=Infinity,mx=-Infinity;for(let i=s;i<=e;i++){const v=a[i];if(v<mn)mn=v;if(v>mx)mx=v}
+      const xx=g.x0+p+.5;p===0?ctx.moveTo(xx,Y(mn*sc)):ctx.lineTo(xx,Y(mn*sc));ctx.lineTo(xx,Y(mx*sc))}}
+    ctx.stroke()});
+  ctx.restore();
+  mmDraw(ctx,c,X,Y,sc,t0,t1,j=>scol(c,j),'11px "Red Hat Mono",monospace',css('--ink'),css('--panel2'),g,yt.st);
+  drawOverlay(c)}
+let drag=null;
+function drawOverlay(c){
+  const fig=$('f_'+c.id),ov=fig.querySelectorAll('canvas')[1],dpr=devicePixelRatio||1,ctx=ov.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,ov.width,ov.height);
+  if(!R||!c.g)return;const g=c.g;
+  if(drag&&drag.c===c){const zx=Math.abs(drag.px1-drag.px0)>8,zy=Math.abs(drag.py1-drag.py0)>12;const a=zx?g.X(Math.min(drag.a,drag.b)):g.x0,b=zx?g.X(Math.max(drag.a,drag.b)):g.x1,ya=zy?g.Y(Math.max(drag.va,drag.vb)):g.y0,yb=zy?g.Y(Math.min(drag.va,drag.vb)):g.y1;
+    ctx.fillStyle='rgba(247,228,99,.12)';ctx.fillRect(a,ya,b-a,yb-ya);ctx.strokeStyle='rgba(247,228,99,.7)';ctx.lineWidth=1;ctx.strokeRect(a+.5,ya+.5,b-a-1,yb-ya-1)}
+  const leg=$('l_'+c.id),tt=hoverT??R.ch.t[R.n-1],i=Math.max(0,Math.min(R.n-1,Math.round(tt/R.dt)));
+  c.s.forEach(([k],j)=>{const v=R.ch[k][i]*g.sc,hid=isHid(c,k),bEl=leg.querySelector(`b[data-s="${k}"]`);if(bEl)bEl.textContent=hid||!isFinite(v)?'—':fmt(v,g.st/100);
+    if(hoverT!=null&&!hid&&isFinite(v)){const x=g.X(i*R.dt),y=g.Y(v);ctx.fillStyle=scol(c,j);ctx.strokeStyle=css('--panel');ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,4.5,0,7);ctx.fill();ctx.stroke()}});
+  if(hoverT!=null){const x=Math.round(g.X(i*R.dt))+.5;ctx.strokeStyle=css('--muted');ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x,g.y0);ctx.lineTo(x,g.y1);ctx.stroke();
+    ctx.font='12px "Red Hat Mono",monospace';ctx.fillStyle=css('--ink');ctx.textAlign=x>g.x1-70?'right':'left';ctx.textBaseline='top';ctx.fillText(`t=${(i*R.dt).toFixed(3)} s`,x+(x>g.x1-70?-6:6),g.y0+2)}
+}
+const drawAll=()=>CH.forEach(drawChart),ovAll=()=>CH.forEach(drawOverlay);
+CH.forEach(c=>{const fig=$('f_'+c.id),ov=fig.querySelectorAll('canvas')[1];
+  const tAt=e=>{const r=ov.getBoundingClientRect(),g=c.g;if(!g)return null;const t=g.t0+(e.clientX-r.left-g.x0)/(g.x1-g.x0)*(g.t1-g.t0);return Math.max(g.t0,Math.min(g.t1,t))};
+  const vAt=e=>{const r=ov.getBoundingClientRect(),g=c.g;const yy=Math.max(g.y0,Math.min(g.y1,e.clientY-r.top));return(g.lo+(g.y1-yy)/(g.y1-g.y0)*(g.hi-g.lo))/g.sc};
+  ov.addEventListener('pointermove',e=>{hoverT=tAt(e);if(drag){drag.b=hoverT;drag.vb=vAt(e)*c.g.sc;drag.px1=e.clientX;drag.py1=e.clientY}ovAll()});
+  ov.addEventListener('pointerleave',()=>{if(!drag){hoverT=null;ovAll()}});
+  ov.addEventListener('pointerdown',e=>{if(e.pointerType==='touch')return;const t=tAt(e);if(t==null)return;const v=vAt(e)*c.g.sc;drag={c,a:t,b:t,va:v,vb:v,px0:e.clientX,py0:e.clientY,px1:e.clientX,py1:e.clientY};ov.setPointerCapture(e.pointerId)});
+  ov.addEventListener('pointerup',()=>{if(!drag)return;const d=drag;drag=null;const zx=Math.abs(d.px1-d.px0)>8,zy=Math.abs(d.py1-d.py0)>12,a=Math.min(d.a,d.b),b=Math.max(d.a,d.b);let ch=false;
+    if(zx&&b-a>R.dt*4){view=[a,b];ch=true}if(zy){const lo=Math.min(d.va,d.vb),hi=Math.max(d.va,d.vb);if(hi-lo>1e-9){c.yv=[lo,hi];ch=true}}ch?drawAll():ovAll()});
+  ov.addEventListener('dblclick',()=>{resetView()});
+  new ResizeObserver(()=>drawChart(c)).observe(fig)});
+function resetView(){CH.forEach(c=>c.yv=null);if(R){view=[0,R.ch.t[R.n-1]||R.p.tEnd];drawAll()}}
+$('reset').onclick=resetView;
+$('charts').addEventListener('change',e=>{const d=e.target.dataset;if(!d)return;
+  if(d.lc){const c=CH.find(x=>x.id===d.lc),P=cpref(d.lc);P.hide=P.hide.filter(k=>k!==d.lk);if(!e.target.checked)P.hide.push(d.lk);saveCP();drawChart(c)}
+  else if(d.mm){const c=CH.find(x=>x.id===d.mm),P=cpref(d.mm);P[d.k]=e.target.checked;saveCP();drawChart(c)}
+  else if(d.dc){const c=CH.find(x=>x.id===d.dc),P=cpref(d.dc);P[d.ax==='x'?'nx':'ny']=+e.target.value;saveCP();drawChart(c)}});
+$('evLab').checked=showEvLab;$('evLab').onchange=e=>{showEvLab=e.target.checked;try{localStorage.setItem('bess-frt-evlab',showEvLab?'1':'0')}catch(_){}drawAll()};
+
+// ---------- running the cases ----------
+let workers=[],wURL=null,runId=0;
+const outDt=p=>p.solver==='emt'?Math.max(1,Math.round(p.dtO/p.dtE))*p.dtE:p.dt;
+function getWURL(){if(!wURL){const src=`const CORE=(${makeCore.toString()})();\n${simCase.toString()}\n${simEMT.toString()}\nonmessage=e=>{const {p,cases,events,idx}=e.data;for(let k=0;k<cases.length;k++){const j=idx[k];let r;try{r=p.solver==='emt'?simEMT(p,cases[k],events):simCase(p,cases[k],events)}catch(err){r={err:String(err&&err.message||err)}}
+  if(r.err){postMessage({j,err:r.err});continue}const tr=[];for(const key in r.ch)tr.push(r.ch[key].buffer);postMessage({j,ch:r.ch,n:r.n,dt:r.dt,warn:r.warn,diverged:r.diverged,ipi:r.ipi},tr)}postMessage({done:true})}`;
+  wURL=URL.createObjectURL(new Blob([src],{type:'text/javascript'}))}return wURL}
+const setStatus=(t,bad)=>{$('status').textContent=t;$('status').className='status'+(bad?' bad':'')};
+function stopWorkers(){for(const w of workers)try{w.terminate()}catch(e){}workers=[]}
+function run(){const p=readP();updDerived();save();
+  if(!cases.length){setStatus('Add a battery case on the BESS tab to run the study.',true);return}
+  const bad=ids.filter(k=>typeof p[k]==='number'&&!isFinite(p[k]));if(bad.length){setStatus('Check inputs: '+bad.join(', '),true);return}
+  const evs=events.map(e=>({...e})),cs=cases.map(c=>({...c})),id=++runId,res=[],t0=performance.now(),emt=p.solver==='emt';
+  setStatus(`Running ${cs.length} case${cs.length>1?'s':''}${emt?' (EMT)':''}…`);
+  const finish=()=>{if(id===runId)assemble(p,cs,evs,res,performance.now()-t0)};
+  const sim=(c)=>emt?simEMT(p,c,evs):simCase(p,c,evs);
+  const runSync=()=>{stopWorkers();for(let j=0;j<cs.length;j++){let r;try{r=sim(cs[j])}catch(err){r={err:String(err&&err.message||err)}}res[j]=r.err?{j,err:r.err}:{j,ch:r.ch,n:r.n,dt:r.dt,warn:r.warn,diverged:r.diverged,ipi:r.ipi}}finish()};
+  stopWorkers();
+  try{const nw=Math.max(1,Math.min(cs.length,emt?Math.max(1,(navigator.hardwareConcurrency||2)-1):1,8)),groups=Array.from({length:nw},()=>[]);cs.forEach((c,j)=>groups[j%nw].push(j));let left=nw,fail=false;
+    for(const g of groups){const w=new Worker(getWURL());workers.push(w);
+      w.onmessage=e=>{if(id!==runId)return;const d=e.data;if(d.done){if(--left===0){stopWorkers();finish()}return}res[d.j]=d;setStatus(`Running${emt?' EMT':''}… ${res.filter(Boolean).length} of ${cs.length} cases done`)};
+      w.onerror=ev=>{ev.preventDefault&&ev.preventDefault();if(id!==runId||fail)return;fail=true;setTimeout(runSync,0)};
+      w.postMessage({p,cases:g.map(j=>cs[j]),events:evs,idx:g})}}
+  catch(err){setTimeout(runSync,0)}}
+// longest continuous time (s) for which cond(i) holds
+function longest(n,dt,cond){let best=0,run=0;for(let i=0;i<n;i++){if(cond(i)){run+=dt;if(run>best)best=run}else run=0}return best}
+function curveCheck(vmin,vmax,n,dt,p){const L=(lv,lim)=>({lv,lim,k:'below',d:longest(n,dt,i=>vmin[i]<lv)}),H=(lv,lim)=>({lv,lim,k:'above',d:longest(n,dt,i=>vmax[i]>lv)});let rules;
+  if(p.crit==='semi')rules=[L(0.5,0.02),L(0.7,0.2),L(0.8,0.5),L(0.9,1)];else if(p.crit==='thr')rules=[L(p.vLo,0),H(p.vHi,0)];
+  else rules=[L(0.7,0.02),L(0.8,0.5),L(0.9,10),H(1.4,0.001),H(1.2,0.003),H(1.1,0.5)];
+  const fails=rules.filter(r=>r.d>r.lim+dt*0.5);return{pass:!fails.length,why:fails.map(r=>`${r.d.toFixed(3)} s ${r.k} ${+(r.lv*100).toFixed(1)} %`)}}
+function assemble(p,cs,evs,res,ms){const emt=p.solver==='emt',dt=outDt(p),N=Math.round(p.tEnd/dt)+1,ch={t:new Float64Array(N)},FA=emt?Float32Array:Float64Array;for(let i=0;i<N;i++)ch.t[i]=i*dt;
+  const keys=['va','vb','vc','vab','vbc','vca','v1','v2','f','ipk','p','q','ig','soc',...(emt?['wa','wb','wc','xa','xb','xc','ga','gb','gc']:[])],ll=p.vmeas==='ll',metrics=[],warn=[];
+  cs.forEach((c,j)=>{const r=res[j]||{err:'no result'};const pad=k=>{const a=new FA(N).fill(NaN);if(r.ch&&r.ch[k])a.set(r.ch[k].subarray(0,Math.min(N,r.ch[k].length)));return a};
+    for(const k of keys)ch[(k==='ipk'?'ip':k)+j]=pad(k);
+    if(emt&&ll){const r3=Math.sqrt(3),A=ch['wa'+j],B=ch['wb'+j],Cc=ch['wc'+j],x=new FA(N),y=new FA(N),z=new FA(N);for(let i=0;i<N;i++){x[i]=(A[i]-B[i])/r3;y[i]=(B[i]-Cc[i])/r3;z[i]=(Cc[i]-A[i])/r3}ch['wab'+j]=x;ch['wbc'+j]=y;ch['wca'+j]=z}
+    const A=ll?[ch['vab'+j],ch['vbc'+j],ch['vca'+j]]:[ch['va'+j],ch['vb'+j],ch['vc'+j]],cv=new FA(N),cx=new FA(N),ia=c.mva*1000/(Math.sqrt(3)*p.kV),ipA=new FA(N);
+    for(let i=0;i<N;i++){cv[i]=Math.min(A[0][i],A[1][i],A[2][i]);cx[i]=Math.max(A[0][i],A[1][i],A[2][i]);ipA[i]=ch['ip'+j][i]*ia}
+    ch['cv'+j]=cv;ch['cx'+j]=cx;ch['ipA'+j]=ipA;
+    if(r.err){metrics.push({err:r.err});warn.push(`${c.name}: ${r.err}`);return}
+    const n=r.n;let vmn=Infinity,tmn=0,vmx=-Infinity,ipk=0,fmn=Infinity,fmx=-Infinity,below=0;
+    for(let i=0;i<n;i++){if(cv[i]<vmn){vmn=cv[i];tmn=i*dt}if(cx[i]>vmx)vmx=cx[i];const ii=ch['ip'+j][i];if(ii>ipk)ipk=ii;const f=ch['f'+j][i];if(f<fmn)fmn=f;if(f>fmx)fmx=f;if(cv[i]<0.9)below+=dt}
+    const chk=curveCheck(cv,cx,n,dt,p);if(r.diverged)warn.push(`${c.name}: ${r.diverged}`);for(const w of r.warn||[])warn.push(`${c.name}: ${w}`);
+    metrics.push({vmn,tmn,vmx,ipk,ipkA:ipk*ia,fmn,fmx,below,pass:chk.pass&&!r.diverged,why:r.diverged?['run stopped early']:chk.why,vend:cv[n-1],fend:ch['f'+j][n-1],soc:ch['soc'+j][n-1],ipi:emt&&isFinite(r.ipi)?r.ipi:null})});
+  R={ch,n:N,dt,p,evs,cases:cs,metrics,warn,mode:emt?'emt':'rms'};setSeries();renderResults();
+  setStatus((emt?`EMT: ${cs.length} case${cs.length>1?'s':''} × ${Math.round(p.tEnd/p.dtE).toLocaleString()} steps of ${+(p.dtE*1e6).toFixed(1)} µs, plotted every ${+(dt*1000).toFixed(3)} ms, in ${(ms/1000).toFixed(1)} s.`:`RMS: ${cs.length} case${cs.length>1?'s':''} × ${(N-1).toLocaleString()} steps of ${(dt*1000).toFixed(dt<0.001?2:1)} ms (${p.method.toUpperCase()}) in ${(ms/1000).toFixed(1)} s.`)+(warn.length?' Warning: '+warn.join('; ')+'.':''),warn.length>0);
+  view=[0,ch.t[N-1]];CH.forEach(c=>c.yv=null);drawAll()}
+const critName=p=>p.crit==='semi'?'SEMI F47':p.crit==='thr'?`band ${p.vLo}–${p.vHi} pu`:'ITIC';
+function resultRows(){const p=R.p;return R.cases.map((c,j)=>{const m=R.metrics[j];if(m.err)return[c.name,TECHN[c.tech],c.mva+' MVA',c.imax+' pu','—','—','—','—','—','error',m.err];
+  return[c.name,TECHN[c.tech],c.mva.toFixed(c.mva<10?1:0)+' MVA',c.imax+' pu',m.vmn.toFixed(3)+' pu @ '+m.tmn.toFixed(3)+' s',m.below.toFixed(3)+' s',m.vmx.toFixed(3)+' pu',
+    m.ipk.toFixed(2)+' pu ('+m.ipkA.toFixed(0)+' A)'+(m.ipi!=null?' · '+m.ipi.toFixed(2)+' inst.':''),m.fmn.toFixed(2)+'–'+m.fmx.toFixed(2)+' Hz',m.pass?'pass':'fail',m.pass?'':m.why.join('; ')]})}
+function renderResults(){const p=R.p,H=['Case','Technology','Rating','Current limit','Lowest customer V','Time below 0.9 pu','Highest customer V',R.mode==='emt'?'Peak BESS current (RMS · inst.)':'Peak BESS current','BESS frequency',critName(p),''];
+  $('results').innerHTML=`<table class="rtab stack"><thead><tr>${H.map((h,i)=>`<th${i>=4&&i<=8?' class="r"':''}>${esc0(h)}</th>`).join('')}</tr></thead><tbody>${resultRows().map((r,j)=>`<tr><td><i class="sw" style="background:${MCOL[j%8]}"></i>${esc0(r[0])}</td>${r.slice(1,9).map((v,i)=>`<td data-l="${esc0(H[i+1])}"${i>=3?' class="r"':' class="nw"'}>${esc0(v)}</td>`).join('')}<td class="${r[9]==='pass'?'ok':'no'}">${r[9]==='pass'?'✓ Holds voltage':r[9]==='error'?'⚠ Error':'✗ Does not hold'}</td><td class="why">${esc0(r[10])}</td></tr>`).join('')}</tbody></table>
+  <p class="note">Customer voltage is the worst ${p.vmeas==='ll'?'line-to-line':'line-to-neutral'} phase at the POI${R.mode==='emt'?' (EMT: one-cycle sliding RMS of the waveforms; BESS current is one-cycle RMS of the highest phase; “inst.” is the highest instantaneous current as a multiple of the rated peak)':''}. “Holds voltage” means it stays inside the ${critName(p)} ${p.crit==='thr'?'':'ride-through curve '}for the whole run.</p>`}
+let tm;function sched(){clearTimeout(tm);tm=setTimeout(run,400)}
+aside.addEventListener('input',e=>{if(e.target.id&&e.target.id.startsWith('p_')){sched();if(e.target.id==='p_kV')updDerived()}});
+aside.addEventListener('change',e=>{if(e.target.id&&e.target.id.startsWith('p_'))sched()});
+$('run').onclick=run;
+$('simBox').addEventListener('change',e=>{if(e.target.id&&e.target.id.startsWith('p_'))sched()});
+const setU=u=>{units=u;$('uPhys').setAttribute('aria-pressed',u==='phys');$('uPu').setAttribute('aria-pressed',u==='pu');CH.forEach(c=>c.yv=null);if(R){setSeries();drawAll()}};
+$('uPhys').onclick=()=>setU('phys');$('uPu').onclick=()=>setU('pu');
+$('charts').addEventListener('change',e=>{const d=e.target.dataset;if(d&&d.csel){const P=cpref(d.csel);P.cs=+e.target.value;saveCP();setSeries();drawChart(CH.find(c=>c.id===d.csel))}});
+
+// ---------- CSV results & project files ----------
+function csv(){if(!R)return'';const cols=[['cv','worst V pu'],['va','Va pu'],['vb','Vb pu'],['vc','Vc pu'],['vab','Vab pu'],['vbc','Vbc pu'],['vca','Vca pu'],['v1','V1 pu'],['v2','V2 pu'],['f','f Hz'],['ip','I BESS pu'],['ipA','I BESS A'],['p','P MW'],['q','Q Mvar'],['ig','I utility kA'],['soc','SOC %']];
+  if(R.mode==='emt')cols.push(['wa','va inst pu'],['wb','vb inst pu'],['wc','vc inst pu'],['xa','ia BESS inst pu'],['xb','ib BESS inst pu'],['xc','ic BESS inst pu'],['ga','ia utility inst kA'],['gb','ib utility inst kA'],['gc','ic utility inst kA']);
+  const hdr=['t_s'];R.cases.forEach(c=>cols.forEach(([,l])=>hdr.push(csvQ(c.name+' '+l))));const rows=[hdr.join(',')];
+  const stp=R.mode==='emt'?Math.max(1,Math.ceil(R.n/20000)):1;for(let i=0;i<R.n;i+=stp){const r=[R.ch.t[i].toFixed(6)];R.cases.forEach((c,j)=>cols.forEach(([k])=>{const v=R.ch[k+j][i];r.push(isFinite(v)?(+v.toPrecision(7)).toString():'')}));rows.push(r.join(','))}return rows.join('\r\n')+'\r\n'}
+$('csvCopy').onclick=async()=>{try{await navigator.clipboard.writeText(csv());$('csvMsg').textContent='CSV copied to clipboard.'}catch(e){$('csvMsg').textContent='Clipboard blocked here — use Download CSV.'}};
+const cfg=()=>{const p=readP();delete p.ctrl;for(const k in p)if(k.startsWith('_'))delete p[k];return JSON.stringify({app:'bess-fault-ride-through',version:1,project:{...proj},params:p,cases:cases.map(c=>({...c})),events},null,1)};
+function save(){try{localStorage.setItem('bess-frt-v1',cfg())}catch(e){}}
+
+// ---------- project info & files ----------
+let proj={name:'',client:'',task:'',doc:'',rev:'0'};
+const cleanName=s=>String(s??'').replace(/[\\/:*?"<>|\u0000-\u001f]+/g,'-').replace(/\s+/g,' ').trim();
+function fileBase(){const {name,client,task,doc,rev}=proj;if(![name,client,task,doc].some(x=>String(x).trim()))return'BESS fault ride-through study';
+  return cleanName(`${client}-${task}-calc-${doc} Rev${rev} ${name} BESS fault ride-through study`)}
+function renderProj(){for(const [k] of PJ){const el=$('pj_'+k);if(el&&el.value!==proj[k])el.value=proj[k]}$('fname').textContent=fileBase()}
+document.addEventListener('input',e=>{const k=e.target.dataset&&e.target.dataset.pj;if(k){proj[k]=e.target.value;$('fname').textContent=fileBase();save()}});
+// file saving: Claude downloads capability, or a plain download link outside Claude
+const inClaude=!!(window.claude&&typeof window.claude.use==='function');
+const dlP=inClaude?window.claude.use('downloads').catch(()=>null):Promise.resolve(null);
+async function saveFile(name,data,mime,say){
+  const dl=await dlP;
+  if(dl){try{await dl.save({filename:name,data});say('Saved “'+name+'”.')}catch(e){say(e&&e.code==='declined'?'Save cancelled.':'Could not save the file'+(e&&e.message?': '+e.message:'.'))}return}
+  if(inClaude){say('Saving files is not available in this view.');return}
+  try{const a=document.createElement('a');a.href=URL.createObjectURL(data instanceof Blob?data:new Blob([data],{type:mime}));a.download=name;document.body.appendChild(a);a.click();a.remove();say('Downloaded “'+name+'”.')}catch(e){say('This browser blocked the download.')}}
+const sayFile=t=>{$('fileMsg').textContent=t},sayOut=t=>{$('csvMsg').textContent=t};
+const csvQ=v=>{const s=String(v??'');return /[",\r\n]/.test(s)||/^\s|\s$/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
+function parseCsv(txt){const rows=[];let row=[],f='',q=false;txt=txt.replace(/^﻿/,'');
+  for(let i=0;i<txt.length;i++){const c=txt[i];
+    if(q){if(c==='"'){if(txt[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
+    else if(c==='"')q=true;else if(c===','){row.push(f);f=''}else if(c==='\n'||c==='\r'){if(c==='\r'&&txt[i+1]==='\n')i++;row.push(f);rows.push(row);row=[];f=''}else f+=c}
+  if(f!==''||row.length){row.push(f);rows.push(row)}return rows.filter(r=>r.some(x=>x!==''))}
+function applyCfg(o,doRun=true){
+  if(!o||typeof o!=='object')throw new Error('not a configuration');
+  if(o.params)writeP(o.params);
+  if(Array.isArray(o.cases)){cases=o.cases.slice(0,8).map(sanitizeCase);renderCases()}
+  if(Array.isArray(o.events)){events=o.events.filter(e=>e&&EVTYPES[e.type]).map(e=>({t:+e.t||0,type:e.type,a:+e.a||0,b:+e.b||0,d:+e.d||0,...(e.type==='fault'?{ft:FT[e.ft]?e.ft:'slg'}:{})}));renderEvents()}
+  if(o.project&&typeof o.project==='object')for(const [k] of PJ)proj[k]=String(o.project[k]??'');
+  renderProj();updDerived();updSolverUI();if(doRun)run()}
+function cfgCsv(){const o=JSON.parse(cfg()),L=[['section','key','value']];
+  L.push(['meta','app',o.app],['meta','version',o.version],['meta','saved',new Date().toISOString()]);
+  for(const k in o.project)L.push(['project',k,o.project[k]]);for(const k in o.params)L.push(['params',k,o.params[k]]);
+  o.cases.forEach((c,i)=>{for(const k in CDEF)L.push(['case.'+(i+1),k,c[k]])});
+  o.events.forEach((e,i)=>{for(const k of ['t','type','ft','a','b','d'])if(e[k]!==undefined)L.push(['event.'+(i+1),k,e[k]])});
+  return L.map(r=>r.map(csvQ).join(',')).join('\r\n')+'\r\n'}
+function csvToCfg(txt){const rows=parseCsv(txt);if(!rows.length||rows[0][0].trim().toLowerCase()!=='section')throw new Error('missing section,key,value header');
+  const o={project:{},params:{},cases:[],events:[]};const num=v=>{const n=Number(v);return v.trim()!==''&&isFinite(n)?n:v};
+  for(const [s0,k0,v=''] of rows.slice(1)){const s=String(s0).trim(),k=String(k0??'').trim();
+    if(s==='project')o.project[k]=v;else if(s==='params')o.params[k]=num(v);
+    else if(s.startsWith('case.')){const i=parseInt(s.slice(5),10)-1;if(i>=0&&i<8)(o.cases[i]||(o.cases[i]={}))[k]=v}
+    else if(s.startsWith('event.')){const i=parseInt(s.slice(6),10)-1;if(i>=0&&i<500){const e=o.events[i]||(o.events[i]={});e[k]=k==='type'||k==='ft'?v.trim():num(v)}}}
+  o.cases=o.cases.filter(Boolean);o.events=o.events.filter(Boolean);return o}
+
+try{const f=localStorage.getItem('bess-frt-fmt');if(f==='csv')$('cfgFmt').value='csv'}catch(e){}
+$('cfgFmt').onchange=e=>{try{localStorage.setItem('bess-frt-fmt',e.target.value)}catch(_){}};
+$('cfgExport').onclick=()=>{const csvF=$('cfgFmt').value==='csv';saveFile(fileBase()+(csvF?'.csv':'.json'),csvF?cfgCsv():cfg(),csvF?'text/csv':'application/json',sayFile)};
+$('cfgImport').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{const txt=await f.text(),isCsv=/\.csv$/i.test(f.name)||/^﻿?\s*section\s*,/i.test(txt);applyCfg(isCsv?csvToCfg(txt):JSON.parse(txt));sayFile('Opened “'+f.name+'”.')}catch(err){sayFile('That file is not a valid project file ('+err.message+').')}};
+$('csvDl').onclick=()=>saveFile(fileBase()+' results.csv',csv(),'text/csv',sayOut);
+// ---- PDF report ----
+const JSPDF_URL='https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
+let jsPdfP=null;
+function loadJsPdf(){return jsPdfP||(jsPdfP=new Promise((res,rej)=>{if(window.jspdf)return res(window.jspdf);const s=document.createElement('script');s.src=JSPDF_URL;
+  s.onload=()=>window.jspdf?res(window.jspdf):rej(new Error('PDF library failed to start'));s.onerror=()=>{jsPdfP=null;rej(new Error('could not load the PDF library'))};document.head.appendChild(s)}))}
+const PRINT=['#17767b','#8f720a','#5b3fd6'];
+function printChart(c,W,H){const cv=document.createElement('canvas');cv.width=W;cv.height=H;const x=cv.getContext('2d');
+  x.fillStyle='#fff';x.fillRect(0,0,W,H);const [uLab,uF]=c.u(),sc=uF(R.p,R),ch=R.ch,n=R.n,dt=R.dt,t0=0,t1=ch.t[n-1]||R.p.tEnd;
+  const g={x0:110,x1:W-24,y0:64,y1:H-50},CP=cpref(c.id);let lo=Infinity,hi=-Infinity;for(const [k] of c.s){if(isHid(c,k))continue;const a=ch[k];for(let i=0;i<n;i++){const v=a[i]*sc;if(v<lo)lo=v;if(v>hi)hi=v}}
+  if(!isFinite(lo)){lo=0;hi=1}const pos=lo>=0,mmOn=cpref(c.id).mn||cpref(c.id).mx,pad=(hi-lo)*(mmOn?0.16:0.08)||Math.abs(hi)*0.02||0.1;lo-=pad;hi+=pad;if(pos&&lo<0)lo=0;let yt=nice(lo,hi,5);lo=yt.a;hi=yt.b;if(pos&&lo<0){lo=0;yt.ticks=yt.ticks.filter(v=>v>=0)}if(CP.ny)yt=divTicks(lo,hi,CP.ny);
+  const X=t=>g.x0+(t-t0)/(t1-t0)*(g.x1-g.x0);const PEF='19px Helvetica,Arial,sans-serif',PRH=28;x.font='bold 26px Helvetica,Arial,sans-serif';const tw=x.measureText(c.title.replace(/<\/?sub>/g,'')+'  ('+uLab+')').width;x.font='22px Helvetica,Arial,sans-serif';let lw=0;for(const s of c.s){if(isHid(c,s[0]))continue;lw+=x.measureText(String(s[1]).replace('_','')).width+54}const lrow=g.x0+tw+30>W-24-lw,top=lrow?86:56;if(lrow)g.y0=top+8;const PL=showEvLab?evLayout(x,PEF,X,g.x0,g.x1,t0,t1,4):{items:[],rows:0};if(PL.rows)g.y0=top+PL.rows*PRH+6;
+  const Y=v=>g.y1-(v-lo)/(hi-lo)*(g.y1-g.y0);
+  x.fillStyle='#111';x.font='bold 26px Helvetica,Arial,sans-serif';x.textBaseline='alphabetic';x.textAlign='left';x.fillText(c.title.replace(/<\/?sub>/g,'')+'  ('+uLab+')',g.x0,34);
+  if(lrow){let lx2=g.x0;x.font='22px Helvetica,Arial,sans-serif';x.textAlign='left';for(let j=0;j<c.s.length;j++){if(isHid(c,c.s[j][0]))continue;const lab=String(c.s[j][1]).replace('_','');x.fillStyle=(c.pcol||PRINT)[j%8];x.fillRect(lx2,62,26,5);lx2+=34;x.fillStyle='#333';x.fillText(lab,lx2,72);lx2+=x.measureText(lab).width+22}}
+  else{let lx=W-24;x.font='22px Helvetica,Arial,sans-serif';x.textAlign='right';for(let j=c.s.length-1;j>=0;j--){if(isHid(c,c.s[j][0]))continue;const lab=String(c.s[j][1]).replace('_','');x.fillStyle='#333';x.fillText(lab,lx,34);lx-=x.measureText(lab).width+10;x.fillStyle=(c.pcol||PRINT)[j%8];x.fillRect(lx-26,26,26,5);lx-=44}}
+  x.font=PEF;evDraw(x,PL,X,g.y0,g.y1,PRH,19,'#222','#eef0f6','#999',top);
+  for(const e of R.evs){if(e.type.startsWith('fault')&&e.d>0){x.fillStyle='rgba(220,60,40,.12)';x.fillRect(X(e.t),g.y0,Math.max(X(e.t+e.d)-X(e.t),2),g.y1-g.y0)}
+    if(e.t>=t0&&e.t<=t1){x.strokeStyle='#bbb';x.setLineDash([6,6]);x.beginPath();x.moveTo(X(e.t),g.y0);x.lineTo(X(e.t),g.y1);x.stroke();x.setLineDash([])}}
+  x.strokeStyle='#e3e3e3';x.lineWidth=2;x.fillStyle='#444';x.font='20px Helvetica,Arial,sans-serif';x.textAlign='right';x.textBaseline='middle';
+  for(const v of yt.ticks){const y=Y(v);x.beginPath();x.moveTo(g.x0,y);x.lineTo(g.x1,y);x.stroke();x.fillText(fmt(v,yt.st),g.x0-12,y)}
+  const xt=CP.nx?divTicks(t0,t1,CP.nx):nice(t0,t1,8);x.textAlign='center';x.textBaseline='top';for(const v of xt.ticks)if(v>=t0&&v<=t1+1e-9){x.fillText(fmt(v,xt.st),X(v),g.y1+10);if(CP.nx){x.strokeStyle='#e3e3e3';x.beginPath();x.moveTo(X(v),g.y0);x.lineTo(X(v),g.y1);x.stroke()}}
+  x.textAlign='right';x.fillText('time (s)',g.x1,g.y1+30);x.strokeStyle='#888';x.lineWidth=2;x.strokeRect(g.x0,g.y0,g.x1-g.x0,g.y1-g.y0);
+  x.lineWidth=3;x.lineJoin='round';const px=Math.floor(g.x1-g.x0);
+  c.s.forEach(([k],j)=>{if(isHid(c,k))return;const a=ch[k];x.strokeStyle=(c.pcol||PRINT)[j%8];x.beginPath();
+    if(n<=px*2){for(let i=0;i<n;i++){const xx=X(i*dt),yy=Y(a[i]*sc);i?x.lineTo(xx,yy):x.moveTo(xx,yy)}}
+    else for(let p=0;p<px;p++){const s=Math.floor(p*(n-1)/px),e=Math.floor((p+1)*(n-1)/px);let mn=Infinity,mx=-Infinity;for(let i=s;i<=e;i++){const v=a[i];if(v<mn)mn=v;if(v>mx)mx=v}const xx=g.x0+p+.5;p?x.lineTo(xx,Y(mn*sc)):x.moveTo(xx,Y(mn*sc));x.lineTo(xx,Y(mx*sc))}
+    x.stroke()});
+  mmDraw(x,c,X,Y,sc,t0,t1,j=>(c.pcol||PRINT)[j%8],'18px Helvetica,Arial,sans-serif','#222','rgba(255,255,255,.9)',g,yt.st);
+  return cv.toDataURL('image/jpeg',0.9)}
+const pdfTxt=s=>String(s??'').replace(/<\/?sub>/g,'').replace(/Ω/g,'ohm').replace(/θ/g,'theta ').replace(/[−–—]/g,'-').replace(/·/g,'-').replace(/[“”]/g,'"').replace(/’/g,"'").replace(/…/g,'...').replace(/→/g,'->').replace(/Δ/g,'delta ').replace(/[^\x09\x0a\x0d\x20-\x7e\xa0-\xff]/g,'');
+async function exportPdf(say){
+  if(!R){say('Run the simulation first.');return}say('Building PDF…');
+  let J;try{J=await loadJsPdf()}catch(e){say('PDF export unavailable: '+e.message+'.');return}
+  const doc=new J.jsPDF({unit:'pt',format:'letter'}),PW=612,PH=792,M=48,base=fileBase(),p=R.p;let y=M;
+  const need=h=>{if(y+h>PH-M-18){doc.addPage();y=M}};
+  const head=t=>{need(34);y+=8;doc.setFont('helvetica','bold');doc.setFontSize(11.5);doc.setTextColor(20);doc.text(pdfTxt(t),M,y);y+=5;doc.setDrawColor(190);doc.line(M,y,PW-M,y);y+=13};
+  const grid=(rows,cols)=>{doc.setFontSize(8.6);const cw=(PW-2*M)/cols;for(let i=0;i<rows.length;i+=cols){need(13);for(let j=0;j<cols&&i+j<rows.length;j++){const [l,v]=rows[i+j];const xx=M+j*cw;
+    doc.setFont('helvetica','normal');doc.setTextColor(90);doc.text(pdfTxt(l),xx,y);doc.setFont('helvetica','bold');doc.setTextColor(20);doc.text(pdfTxt(v),xx+cw-8,y,{align:'right'})}y+=13}};
+  const para=(t,size=9)=>{doc.setFont('helvetica','normal');doc.setFontSize(size);doc.setTextColor(60);for(const ln of doc.splitTextToSize(pdfTxt(t),PW-2*M)){need(12);doc.text(ln,M,y);y+=11.5}};
+  const table=(H,rows,w,fs=7.6)=>{const tot=w.reduce((a,b)=>a+b,0),cw=w.map(v=>v/tot*(PW-2*M));doc.setFontSize(fs);
+    const line=(r,bold)=>{const cells=r.map((v,i)=>doc.splitTextToSize(pdfTxt(v),cw[i]-4)),h=Math.max(...cells.map(c=>c.length))*(fs+2)+3;need(h+2);let xx=M;
+      cells.forEach((c,i)=>{doc.setFont('helvetica',bold?'bold':'normal');doc.setTextColor(bold?20:40);doc.text(c,xx,y);xx+=cw[i]});y+=h;doc.setDrawColor(225);doc.line(M,y-fs+1,PW-M,y-fs+1)};
+    line(H,true);rows.forEach(r=>line(r,false));y+=4};
+  doc.setFont('helvetica','bold');doc.setFontSize(17);doc.setTextColor(10);doc.text('BESS fault ride-through study',M,y+6);y+=24;
+  doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.setTextColor(80);doc.text(doc.splitTextToSize(pdfTxt(base),PW-2*M),M,y);y+=16;
+  head('Project');grid([['Project name',proj.name||'—'],['Client number',proj.client||'—'],['Task number',proj.task||'—'],['Document number',proj.doc||'—'],['Revision',proj.rev||'—'],['Date',new Date().toLocaleDateString()]],2);
+  head('Results — customer voltage ride-through ('+critName(p)+')');
+  table(['Case','Technology','Rating','Limit','Lowest V','< 0.9 pu','Highest V','Peak I','Frequency','Result'],resultRows().map(r=>[...r.slice(0,9),r[9]==='pass'?'Holds voltage':r[9]==='error'?'Error':'Does not hold: '+r[10]]),[11,9,6,5,11,7,7,10,9,14]);
+  if($('status').textContent)para($('status').textContent,8.5);
+  head('Grid');grid([...SPEC.filter(s=>s.tab==='grid').flatMap(s=>s.items).map(([id,l,u])=>[l.replace(' (derived)',''),(id.startsWith('_')?$('p_'+id).textContent:p[id])+(u?' '+u:'')])],3);
+  head('BESS cases');table(['Case','Technology','Rating','Energy','Initial SOC','Current limit','Limiting method','Negative sequence'],R.cases.map(c=>[c.name,TECHN[c.tech],c.mva+' MVA',c.mwh+' MWh',c.soc+' %',c.imax+' pu',c.tech==='gfl'?'n/a':c.climit==='vi'?'virtual impedance':'saturation',c.tech==='gfl'?'I2 = 0':c.neg==='open'?'suppress I2':'balanced voltage']),[14,12,7,7,7,7,11,11]);
+  grid(SPEC.filter(s=>s.tab==='bess').flatMap(s=>s.items).map(([id,l,u])=>[l,(p[id])+(u?' '+u:'')]),2);
+  const used=new Set(R.cases.map(c=>c.tech)),TG={droop:'Droop grid-forming',vsm:'Virtual synchronous machine (VSM)',dvoc:'Dispatchable virtual oscillator (dVOC)',gfl:'Grid-following baseline (PLL)'};
+  for(const t of ['droop','vsm','dvoc','gfl'])if(used.has(t)){const s=SPEC.find(x=>x.g===TG[t]);head('Inverter controls: '+s.g);grid(s.items.map(([id,l,u])=>[l,p[id]+(u?' '+u:'')]),3)}
+  head('Customer load and criterion');grid(SPEC.filter(s=>s.tab==='load').flatMap(s=>s.items).map(([id,l,u,d])=>[l,(Array.isArray(d)?d[d.indexOf(p[id])+1]:p[id])+(u?' '+u:'')]),3);
+  head('Events');if(!R.evs.length)para('None — steady-state run.');
+  else{doc.setFontSize(8.6);for(const e of R.evs){const T=EVTYPES[e.type];need(13);doc.setFont('helvetica','bold');doc.setTextColor(20);doc.text(e.t+' s',M,y);doc.setFont('helvetica','normal');
+    doc.text(pdfTxt(e.type==='fault'?FT[e.ft]+' fault':T.n),M+50,y);doc.setTextColor(70);doc.text(pdfTxt([0,1,2].filter(j=>T.v[j]!=='—').map(j=>T.v[j]+' = '+[e.a,e.b,e.d][j]).join(';  ')),M+250,y);y+=13}}
+  head('Simulation');grid([['Solver',R.mode==='emt'?'EMT (electromagnetic transient)':'RMS phasor'],['Duration',p.tEnd+' s'],...(R.mode==='emt'?[['EMT timestep',(p.dtE*1e6).toFixed(1)+' us'],['Output interval',(outDt(p)*1000).toFixed(3)+' ms']]:[['Timestep',p.dt+' s'],['Integrator',p.method.toUpperCase()]]),['Units',units==='phys'?'kV, Hz, A':'per unit']],3);
+  doc.addPage();y=M;doc.setFont('helvetica','bold');doc.setFontSize(13);doc.setTextColor(10);doc.text('Results',M,y);y+=14;
+  const iw=PW-2*M,ih=iw*520/1600;for(const c of CH){if(!c.s.length)continue;need(ih+10);doc.addImage(printChart(c,1600,520),'JPEG',M,y,iw,ih);y+=ih+12}
+  const np=doc.getNumberOfPages();for(let i=1;i<=np;i++){doc.setPage(i);doc.setFont('helvetica','normal');doc.setFontSize(7.5);doc.setTextColor(120);
+    doc.text(doc.splitTextToSize(pdfTxt(base),PW-2*M-70)[0],M,PH-28);doc.text('Page '+i+' of '+np,PW-M,PH-28,{align:'right'})}
+  await saveFile(base+'.pdf',doc.output('blob'),'application/pdf',say)}
+$('pdfBtn').onclick=()=>exportPdf(sayOut);$('pdfBtn2').onclick=()=>exportPdf(sayFile);
+
+try{const s=localStorage.getItem('bess-frt-v1');if(s)applyCfg(JSON.parse(s),false)}catch(e){}
+renderProj();updDerived();updSolverUI();run();
+}
+</script>
+</body>
+</html>
