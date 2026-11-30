@@ -2,13 +2,14 @@
 
 A single-page browser tool for assessing how well different battery sizes and inverter control technologies hold a customer's voltage during external grid faults. There is no build step and no server.
 
-The current release is **`GFM-Inverter_RevC.html`**. `index.html` redirects to it, so the GitHub Pages root link always opens the current revision. Earlier revisions stay in the repository.
+The current release is **`GFM-Inverter_RevD.html`**. `index.html` redirects to it, so the GitHub Pages root link always opens the current revision. Earlier revisions stay in the repository.
 
 | Revision | Changes |
 |---|---|
 | A | First release |
 | B | EMT (electromagnetic transient) solver alongside the RMS solver: three-phase instantaneous network with transformer saturation, current-zero interruption and an average-value inverter with inner current and voltage loops; waveform charts for customer voltage, BESS current and utility current |
 | C | Typical transformer impedance and X/R for each case rating (IEEE C57.12.34 / C57.12.10 impedance, IEEE C37.010 X/R), with an option to enter nameplate values; Notes tab explaining the grid-forming technologies and every setting; no-BESS baseline run in both solvers for every scenario |
+| D | Notes tab reorganised: general material first, then sub-tabs for droop, VSM, dVOC, grid-following and inner loops & limiting, each with a control block diagram (outer loop, virtual impedance, voltage and current loops, current limit, converter and filter, feedback paths) |
 
 ## System modelled
 
@@ -29,7 +30,7 @@ Grid-forming inverters limit their highest phase current either by saturating th
 
 ## Notes tab
 
-The Notes tab explains grid-forming versus grid-following control, how droop, VSM, dVOC and the grid-following baseline work, their pros and cons, and every configurable setting, with references.
+The Notes tab explains grid-forming versus grid-following control and the settings common to every case, then has a sub-tab for each technology (droop, VSM, dVOC, grid-following) and for the inner loops and current limiting. Each sub-tab has a control block diagram, how the method works, its pros and cons, and its settings, with references.
 
 ## Study workflow
 
