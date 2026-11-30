@@ -2,7 +2,7 @@
 
 A single-page browser tool for assessing how well different battery sizes and inverter control technologies hold a customer's voltage during external grid faults. There is no build step and no server.
 
-The current release is **`GFM-Inverter_RevD.html`**. `index.html` redirects to it, so the GitHub Pages root link always opens the current revision. Earlier revisions stay in the repository.
+The current release is **`GFM-Inverter_RevE.html`**. `index.html` redirects to it, so the GitHub Pages root link always opens the current revision. Earlier revisions stay in the repository.
 
 | Revision | Changes |
 |---|---|
@@ -10,6 +10,7 @@ The current release is **`GFM-Inverter_RevD.html`**. `index.html` redirects to i
 | B | EMT (electromagnetic transient) solver alongside the RMS solver: three-phase instantaneous network with transformer saturation, current-zero interruption and an average-value inverter with inner current and voltage loops; waveform charts for customer voltage, BESS current and utility current |
 | C | Typical transformer impedance and X/R for each case rating (IEEE C57.12.34 / C57.12.10 impedance, IEEE C37.010 X/R), with an option to enter nameplate values; Notes tab explaining the grid-forming technologies and every setting; no-BESS baseline run in both solvers for every scenario |
 | D | Notes tab reorganised: general material first, then sub-tabs for droop, VSM, dVOC, grid-following and inner loops & limiting, each with a control block diagram (outer loop, virtual impedance, voltage and current loops, current limit, converter and filter, feedback paths) |
+| E | "Plots to show" checkboxes on the Outputs tab to show or hide each chart (with Show all / Hide all); the choice is remembered in the browser and the PDF report includes only the charts shown |
 
 ## System modelled
 
