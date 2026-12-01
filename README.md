@@ -2,7 +2,7 @@
 
 A single-page browser tool for assessing how well different battery sizes and inverter control technologies hold a customer's voltage during external grid faults. There is no build step and no server.
 
-The current release is **`GFM-Inverter_RevF.html`**. `index.html` redirects to it, so the GitHub Pages root link always opens the current revision. Earlier revisions stay in the repository.
+The current release is **`GFM-Inverter_RevG.html`**. `index.html` redirects to it, so the GitHub Pages root link always opens the current revision. Earlier revisions stay in the repository.
 
 | Revision | Changes |
 |---|---|
@@ -12,6 +12,7 @@ The current release is **`GFM-Inverter_RevF.html`**. `index.html` redirects to i
 | D | Notes tab reorganised: general material first, then sub-tabs for droop, VSM, dVOC, grid-following and inner loops & limiting, each with a control block diagram (outer loop, virtual impedance, voltage and current loops, current limit, converter and filter, feedback paths) |
 | E | "Plots to show" checkboxes on the Outputs tab to show or hide each chart (with Show all / Hide all); the choice is remembered in the browser and the PDF report includes only the charts shown |
 | F | WECC REGFM_A1 (PNNL-35110) and REGFM_B1 (NREL/TP-5D00-90260) positive-sequence grid-forming models, run with the RMS solver only; their Notes sub-tabs come first and include the specification figures and Table 1 parameters; "Restore defaults" buttons for both models; the Inverter controls tab shows only the technologies used by a case; Notes explain which models are positive-sequence phasor and which run in EMT |
+| G | Resistances and X/R inputs can't be negative (fault R<sub>f</sub>, R<sub>e</sub>, R0/X0, X/R ≥ 0.1; fault location 0–100 %); the one-line diagram on the Grid tab shows the fault location as a percentage of the grid impedance from the POI and is repeated at the top of the Outputs tab; BESS power factor plot |
 
 ## System modelled
 
