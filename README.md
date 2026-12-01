@@ -2,7 +2,7 @@
 
 A single-page browser tool for assessing how well different battery sizes and inverter control technologies hold a customer's voltage during external grid faults. There is no build step and no server.
 
-The current release is **`GFM-Inverter_RevE.html`**. `index.html` redirects to it, so the GitHub Pages root link always opens the current revision. Earlier revisions stay in the repository.
+The current release is **`GFM-Inverter_RevF.html`**. `index.html` redirects to it, so the GitHub Pages root link always opens the current revision. Earlier revisions stay in the repository.
 
 | Revision | Changes |
 |---|---|
@@ -11,6 +11,7 @@ The current release is **`GFM-Inverter_RevE.html`**. `index.html` redirects to i
 | C | Typical transformer impedance and X/R for each case rating (IEEE C57.12.34 / C57.12.10 impedance, IEEE C37.010 X/R), with an option to enter nameplate values; Notes tab explaining the grid-forming technologies and every setting; no-BESS baseline run in both solvers for every scenario |
 | D | Notes tab reorganised: general material first, then sub-tabs for droop, VSM, dVOC, grid-following and inner loops & limiting, each with a control block diagram (outer loop, virtual impedance, voltage and current loops, current limit, converter and filter, feedback paths) |
 | E | "Plots to show" checkboxes on the Outputs tab to show or hide each chart (with Show all / Hide all); the choice is remembered in the browser and the PDF report includes only the charts shown |
+| F | WECC REGFM_A1 (PNNL-35110) and REGFM_B1 (NREL/TP-5D00-90260) positive-sequence grid-forming models, run with the RMS solver only; their Notes sub-tabs come first and include the specification figures and Table 1 parameters; "Restore defaults" buttons for both models; the Inverter controls tab shows only the technologies used by a case; Notes explain which models are positive-sequence phasor and which run in EMT |
 
 ## System modelled
 
@@ -25,13 +26,15 @@ The current release is **`GFM-Inverter_RevE.html`**. `index.html` redirects to i
 - **Grid-forming droop** – P–f and Q–V droop with a power-measurement filter.
 - **Virtual synchronous machine (VSM)** – inertia, damping and droop.
 - **Dispatchable virtual oscillator (dVOC)** – synchronisation gain η, voltage gain α and rotation κ.
+- **WECC REGFM_A1** – the WECC droop grid-forming library model (PNNL-35110): P–f and Q–V droop with P and Q overload limiters and a transient current limit. Positive-sequence phasor model, RMS solver only.
+- **WECC REGFM_B1** – the WECC virtual synchronous machine library model (NREL/TP-5D00-90260): swing equation with washout damping, PLL, voltage PI, steady-state current limiting with P/Q priority and a transient current limit. Positive-sequence phasor model, RMS solver only.
 - **Grid-following baseline** – a PLL, a current-control lag, reactive-current fault ride-through K × (1 − V) with reactive priority, and IEEE 1547-style frequency and undervoltage trips.
 
 Grid-forming inverters limit their highest phase current either by saturating the current reference or by adding an adaptive virtual impedance. In the negative sequence they either hold balanced voltage (and absorb negative-sequence current) or suppress it.
 
 ## Notes tab
 
-The Notes tab explains grid-forming versus grid-following control and the settings common to every case, then has a sub-tab for each technology (droop, VSM, dVOC, grid-following) and for the inner loops and current limiting. Each sub-tab has a control block diagram, how the method works, its pros and cons, and its settings, with references.
+The Notes tab explains grid-forming versus grid-following control and the settings common to every case, explains which models are positive-sequence phasor and which run in EMT, then has a sub-tab for each technology (REGFM_A1, REGFM_B1, droop, VSM, dVOC, grid-following) and for the inner loops and current limiting. Each sub-tab has a control block diagram, how the method works, its pros and cons, and its settings, with references.
 
 ## Study workflow
 
