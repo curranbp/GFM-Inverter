@@ -1,8 +1,8 @@
 # GFM-Inverter — BESS Grid-Forming Fault Ride-Through
 
-A single-page browser tool for assessing how well different battery sizes and inverter control technologies hold a customer's voltage during external grid faults. There is no build step and no server.
+A single-page browser tool for assessing how well different battery sizes, inverter control technologies and line-interactive series reactors hold a customer's voltage during external grid faults, islanding and resynchronisation, and how much of an AI load's pulsing they keep off the utility. There is no build step and no server.
 
-The current release is **`GFM-Inverter_RevG.html`**. `index.html` redirects to it, so the GitHub Pages root link always opens the current revision. Earlier revisions stay in the repository.
+The current release is **`GFM-Inverter_RevH.html`**. `index.html` redirects to it, so the GitHub Pages root link always opens the current revision. Earlier revisions stay in the repository.
 
 | Revision | Changes |
 |---|---|
@@ -12,14 +12,33 @@ The current release is **`GFM-Inverter_RevG.html`**. `index.html` redirects to i
 | D | Notes tab reorganised: general material first, then sub-tabs for droop, VSM, dVOC, grid-following and inner loops & limiting, each with a control block diagram (outer loop, virtual impedance, voltage and current loops, current limit, converter and filter, feedback paths) |
 | E | "Plots to show" checkboxes on the Outputs tab to show or hide each chart (with Show all / Hide all); the choice is remembered in the browser and the PDF report includes only the charts shown |
 | F | WECC REGFM_A1 (PNNL-35110) and REGFM_B1 (NREL/TP-5D00-90260) positive-sequence grid-forming models, run with the RMS solver only; their Notes sub-tabs come first and include the specification figures and Table 1 parameters; "Restore defaults" buttons for both models; the Inverter controls tab shows only the technologies used by a case; Notes explain which models are positive-sequence phasor and which run in EMT |
+| H | Line-interactive BESS:
+<ul><li>per-case series line reactor between the utility breaker and the customer bus (RMS and EMT);</li>
+<li>AI load pulse event;</li>
+<li>sync-check breaker close with active synchronising;</li>
+<li>EMS smoothing, island frequency restoration and a hold-voltage (synchronous-condenser) pre-fault Q dispatch;</li>
+<li>utility active power chart;</li>
+<li>line-interactive results table (impedance split, load-pulse smoothing, utility ramp, reclose angle) in the tool, PDF and CSV;</li>
+<li>reactor sizing figures on each case card;</li>
+<li>"Load standard example", "Load line-interactive example" and "Undo example load" buttons on the BESS tab;</li>
+<li>new Circuit parameters tab holding the transformer, pre-fault dispatch, EMS and EMT settings;</li>
+<li>fault-location sliders on each fault event and under the one-line diagram, which now also appears on the Circuit parameters tab; all of them stay in step;</li>
+<li>Notes sub-tab summarising the Rosendin BESSUPS and FlexGen filings.</li></ul>
+With the new settings off, results match Rev G exactly |
 | G | Resistances and X/R inputs can't be negative (fault R<sub>f</sub>, R<sub>e</sub>, R0/X0, X/R ≥ 0.1; fault location 0–100 %); the one-line diagram on the Grid tab shows the fault location as a percentage of the grid impedance from the POI and is repeated at the top of the Outputs tab; BESS power factor plot |
 
 ## System modelled
 
 - **Utility source** – a Thevenin source defined by nominal voltage, available three-phase fault current, X/R ratio and zero-sequence ratios (X0/X1, R0/X0). The tool also shows the derived short-circuit MVA and single line-to-ground fault current.
 - **Grid fault** – three-phase, single line-to-ground, line-to-line or double line-to-ground, with fault resistance, placed anywhere along the utility impedance (as a percentage of that impedance, measured from the customer bus), with a set duration.
-- **Utility breaker** – opens to island the customer and can reclose.
+- **Utility breaker** – opens to island the customer and can reclose, either straight away or on a sync check (angle, slip and voltage difference within limits).
+- **Series line reactor** (optional, per case) – between the utility breaker and the customer bus, in % of the case's BESS rating, as three single-phase units (Z0 = Z1). This makes the case line-interactive. 0 % is a parallel BESS.
 - **BESS** – connected through a YNd or Dyn transformer and an output (virtual) impedance, with a pre-fault P/Q dispatch.
+- **AI load pulses** – a trapezoidal 50 %-duty ΔP event with a set period and ramp, on top of the customer load.
+- **EMS** – acts on the grid-forming power reference:
+  - grid-power smoothing (low-pass grid target, per case);
+  - island frequency restoration;
+  - active synchronising before a sync-check close.
 - **Customer load** – ZIP in the positive sequence with frequency sensitivity, constant impedance in the negative sequence, and no zero-sequence path.
 
 ## Inverter technologies
@@ -47,7 +66,12 @@ The Notes tab explains grid-forming versus grid-following control and the settin
    - BESS frequency, current, P and Q;
    - utility current and state of charge.
 5. With the no-BESS baseline on (default), the same scenario also runs with the battery, its transformer and its controls disconnected, shown in grey on the voltage and utility-current charts and as a row in the results table.
-6. A results table checks each case against the ITIC (CBEMA) curve, the SEMI F47 curve or a fixed voltage band, and reports whether it holds the customer voltage.
+6. With a reactor, an EMS, pulses or a sync-check close in the study, a line-interactive table reports:
+   - the BESS share of a pulse step (impedance split);
+   - load-pulse smoothing;
+   - the fastest utility ramp;
+   - when, and at what angle, the breaker reclosed.
+7. A results table checks each case against the ITIC (CBEMA) curve, the SEMI F47 curve or a fixed voltage band, and reports whether it holds the customer voltage.
 
 The charts support box zoom, event labels, per-series toggles, axis divisions and min/max labels.
 
