@@ -2,7 +2,7 @@
 
 A single-page browser tool for assessing how well different battery sizes, inverter control technologies and line-interactive series reactors hold a customer's voltage during external grid faults, islanding and resynchronisation, and how much of an AI load's pulsing they keep off the utility. There is no build step and no server.
 
-The current release is **`GFM-Inverter_RevI.html`**. `index.html` redirects to it, so the GitHub Pages root link always opens the current revision. Earlier revisions stay in the repository.
+The current release is **`GFM-Inverter_RevJ.html`**. `index.html` redirects to it, so the GitHub Pages root link always opens the current revision. Earlier revisions stay in the repository.
 
 | Revision | Changes |
 |---|---|
@@ -12,6 +12,7 @@ The current release is **`GFM-Inverter_RevI.html`**. `index.html` redirects to i
 | D | Notes tab reorganised: general material first, then sub-tabs for droop, VSM, dVOC, grid-following and inner loops & limiting, each with a control block diagram (outer loop, virtual impedance, voltage and current loops, current limit, converter and filter, feedback paths) |
 | E | "Plots to show" checkboxes on the Outputs tab to show or hide each chart (with Show all / Hide all); the choice is remembered in the browser and the PDF report includes only the charts shown |
 | F | WECC REGFM_A1 (PNNL-35110) and REGFM_B1 (NREL/TP-5D00-90260) positive-sequence grid-forming models, run with the RMS solver only; their Notes sub-tabs come first and include the specification figures and Table 1 parameters; "Restore defaults" buttons for both models; the Inverter controls tab shows only the technologies used by a case; Notes explain which models are positive-sequence phasor and which run in EMT |
+| J | Ride-through curve chart: tick boxes show or hide each curve (ITIC, SEMI F47, CBEMA 1977, fixed band) on its own. The first visit shows only the pass/fail criterion. The choice is remembered in the browser, and the PDF report draws the same curves |
 | I | Outputs chart of customer voltage against ride-through curves (also in the PDF report). It plots each case's voltage–duration characteristic (longest continuous time below or above each voltage level, worst phase) on a log time axis against:<ul><li>ITIC;</li><li>SEMI F47;</li><li>the 1977 CBEMA curve (approximate);</li><li>the fixed band, when selected.</li></ul>The pass/fail criterion's prohibited region is shaded |
 | H | Line-interactive BESS:
 <ul><li>per-case series line reactor between the utility breaker and the customer bus (RMS and EMT);</li>
