@@ -2,7 +2,7 @@
 
 A single-page browser tool for assessing how well different battery sizes, inverter control technologies and line-interactive series reactors hold a customer's voltage during external grid faults, islanding and resynchronisation, and how much of an AI load's pulsing they keep off the utility. There is no build step and no server.
 
-The current release is **`GFM-Inverter_RevJ.html`**. `index.html` redirects to it, so the GitHub Pages root link always opens the current revision. Earlier revisions stay in the repository.
+The current release is **`GFM-Inverter_RevN.html`**. `index.html` redirects to it, so the GitHub Pages root link always opens the current revision. Earlier revisions stay in the repository.
 
 | Revision | Changes |
 |---|---|
@@ -12,6 +12,18 @@ The current release is **`GFM-Inverter_RevJ.html`**. `index.html` redirects to i
 | D | Notes tab reorganised: general material first, then sub-tabs for droop, VSM, dVOC, grid-following and inner loops & limiting, each with a control block diagram (outer loop, virtual impedance, voltage and current loops, current limit, converter and filter, feedback paths) |
 | E | "Plots to show" checkboxes on the Outputs tab to show or hide each chart (with Show all / Hide all); the choice is remembered in the browser and the PDF report includes only the charts shown |
 | F | WECC REGFM_A1 (PNNL-35110) and REGFM_B1 (NREL/TP-5D00-90260) positive-sequence grid-forming models, run with the RMS solver only; their Notes sub-tabs come first and include the specification figures and Table 1 parameters; "Restore defaults" buttons for both models; the Inverter controls tab shows only the technologies used by a case; Notes explain which models are positive-sequence phasor and which run in EMT |
+| N | Line-interactive example falls back to the generic GFM VSM when the EMT solver is selected (the WECC REGFM models are phasor-only). The stand-in cases are labelled in the results, and the status line notes the substitution |
+| M | New cases default to REGFM_B1 (WECC VSM) inverter controls, and the line-interactive example uses REGFM_B1. The standard example keeps its droop / VSM / dVOC / GFL comparison |
+| L | Circuit parameters tab reorganised into sub-tabs under the one-line diagram: transformer & output impedance, series reactor, pre-fault dispatch, EMS and the two EMT sections. The last sub-tab opened is remembered. The reactor X/R moved there from the Grid tab |
+| K | <ul><li><b>Load model option "Entirely AI training load":</b> peak, idle %, period, time at peak, ramp, power factor, start time. It replaces the conventional P/Q; the ZIP shares still apply.</li>
+<li><b>New charts:</b>
+  <ul><li>grid active and reactive power delivered through the reactor;</li>
+  <li>reactive power and power factor seen by the utility upstream of the reactor;</li>
+  <li>customer load active power, reactive power and power factor.</li></ul></li>
+<li><b>Other:</b>
+  <ul><li>matching CSV columns;</li>
+  <li>plot lines now break at gaps (dead bus, islanded utility);</li>
+  <li>the line-interactive example uses the AI load model.</li></ul></li></ul> |
 | J | Ride-through curve chart: tick boxes show or hide each curve (ITIC, SEMI F47, CBEMA 1977, fixed band) on its own. The first visit shows only the pass/fail criterion. The choice is remembered in the browser, and the PDF report draws the same curves |
 | I | Outputs chart of customer voltage against ride-through curves (also in the PDF report). It plots each case's voltage–duration characteristic (longest continuous time below or above each voltage level, worst phase) on a log time axis against:<ul><li>ITIC;</li><li>SEMI F47;</li><li>the 1977 CBEMA curve (approximate);</li><li>the fixed band, when selected.</li></ul>The pass/fail criterion's prohibited region is shaded |
 | H | Line-interactive BESS:
@@ -36,6 +48,7 @@ With the new settings off, results match Rev G exactly |
 - **Utility breaker** – opens to island the customer and can reclose, either straight away or on a sync check (angle, slip and voltage difference within limits).
 - **Series line reactor** (optional, per case) – between the utility breaker and the customer bus, in % of the case's BESS rating, as three single-phase units (Z0 = Z1). This makes the case line-interactive. 0 % is a parallel BESS.
 - **BESS** – connected through a YNd or Dyn transformer and an output (virtual) impedance, with a pre-fault P/Q dispatch.
+- **Entirely AI customer load** (Customer load tab) – the whole load steps between idle and peak power each training period, with Q at a set power factor.
 - **AI load pulses** – a trapezoidal 50 %-duty ΔP event with a set period and ramp, on top of the customer load.
 - **EMS** – acts on the grid-forming power reference:
   - grid-power smoothing (low-pass grid target, per case);
